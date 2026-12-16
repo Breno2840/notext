@@ -292,8 +292,9 @@ class MainActivity : ComponentActivity() {
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
                     else -> Column(Modifier.fillMaxSize().padding(padding)) {
-                        val highlightedValue = remember(editorValue, fileName, MaterialTheme.colorScheme) {
-                            SyntaxHighlighter.highlight(editorValue, fileName, MaterialTheme.colorScheme)
+                        val editorColors = MaterialTheme.colorScheme
+                        val highlightedValue = remember(editorValue, fileName, editorColors) {
+                            SyntaxHighlighter.highlight(editorValue, fileName, editorColors)
                         }
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
