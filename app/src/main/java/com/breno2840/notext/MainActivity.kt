@@ -108,6 +108,48 @@ class MainActivity : ComponentActivity() {
             dirty = true
             persistActiveTab()
         }
+        fun applyAutoPair(changed: TextFieldValue): TextFieldValue {
+            val oldText = editorValue.text
+            val cursor = changed.selection.start
+            if (changed.selection.start != changed.selection.end) return changed
+
+            // Move past an existing closing character instead of duplicating it.
+            if (changed.text == oldText && cursor < oldText.length &&
+                oldText[cursor] in ")]}\"'"
+            ) {
+                val expectedOpen = when (oldText[cursor]) {
+                    ')' -> '('
+                    ']' -> '['
+                    '}' -> '{'
+                    '"' -> '"'
+                    '\'' -> '\''
+                    else -> null
+                }
+                if (oldText.getOrNull(cursor - 1) == expectedOpen) {
+                    return changed.copy(selection = TextRange(cursor + 1))
+                }
+            }
+
+            if (changed.text.length != oldText.length + 1 || cursor <= 0) return changed
+            val inserted = changed.text.getOrNull(cursor - 1) ?: return changed
+            val closing = when (inserted) {
+                '(' -> ')'
+                '[' -> ']'
+                '{' -> '}'
+                '"' -> '"'
+                '\'' -> '\''
+                else -> return changed
+            }
+            if (changed.text.removeRange(cursor - 1, cursor) != oldText) return changed
+            if (inserted in setOf('"', '\'') && oldText.getOrNull(cursor - 2) == '\\') {
+                return changed
+            }
+
+            val updated = changed.text.substring(0, cursor) + closing +
+                changed.text.substring(cursor)
+            return TextFieldValue(updated, TextRange(cursor), changed.composition)
+        }
+
         fun applySmartIndent(changed: TextFieldValue): TextFieldValue {
             val oldText = editorValue.text
             val cursor = changed.selection.start
@@ -405,9 +447,9 @@ class MainActivity : ComponentActivity() {
                             BasicTextField(
                                 value = highlightedValue,
                                 onValueChange = { changed ->
-                                    updateDocument(applySmartIndent(
+                                    updateDocument(applySmartIndent(applyAutoPair(
                                         TextFieldValue(changed.text, changed.selection, changed.composition)
-                                    ))
+                                    )))
                                 },
                                 modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
