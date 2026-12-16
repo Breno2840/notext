@@ -27,6 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -441,7 +446,22 @@ class MainActivity : ComponentActivity() {
                                         TextFieldValue(changed.text, changed.selection, changed.composition)
                                     )))
                                 },
-                                modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
+                                modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .onKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.Tab) {
+                                            val start = editorValue.selection.min
+                                            val end = editorValue.selection.max
+                                            val updated = editorValue.text.replaceRange(start, end, "    ")
+                                            updateDocument(TextFieldValue(
+                                                updated,
+                                                TextRange(start + 4),
+                                                null
+                                            ))
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = editorFontSize.sp,
