@@ -292,6 +292,9 @@ class MainActivity : ComponentActivity() {
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
                     else -> Column(Modifier.fillMaxSize().padding(padding)) {
+                        val highlightedValue = remember(editorValue, fileName, MaterialTheme.colorScheme) {
+                            SyntaxHighlighter.highlight(editorValue, fileName, MaterialTheme.colorScheme)
+                        }
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -319,8 +322,11 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (currentUri == null) "Novo documento" else "Arquivo aberto",
-                                style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                SyntaxHighlighter.languageLabel(fileName)
+                                    ?: if (currentUri == null) "Novo documento" else "Arquivo aberto",
+                                style = MaterialTheme.typography.labelLarge
+                            )
                             Spacer(Modifier.weight(1f))
                             Text("${editorValue.text.length} caracteres",
                                 style = MaterialTheme.typography.labelSmall,
@@ -353,8 +359,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             BasicTextField(
-                                value = editorValue,
-                                onValueChange = ::updateDocument,
+                                value = highlightedValue,
+                                onValueChange = { changed ->
+                                    updateDocument(TextFieldValue(changed.text, changed.selection, changed.composition))
+                                },
                                 modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = FontFamily.Monospace,
