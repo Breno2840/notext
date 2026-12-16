@@ -80,6 +80,9 @@ class MainActivity : ComponentActivity() {
         var useDynamic by remember { mutableStateOf(prefs.getBoolean("dynamic_colors", false)) }
         var editorFontSize by remember { mutableFloatStateOf(prefs.getFloat("editor_font_size", 16f).coerceIn(12f, 24f)) }
         var showLineNumbers by remember { mutableStateOf(prefs.getBoolean("show_line_numbers", true)) }
+        var showKeyboardToolbar by remember { mutableStateOf(prefs.getBoolean("show_keyboard_toolbar", true)) }
+        var smartIndentEnabled by remember { mutableStateOf(prefs.getBoolean("smart_indent", true)) }
+        var autoPairEnabled by remember { mutableStateOf(prefs.getBoolean("auto_pair", true)) }
         var showSearch by remember { mutableStateOf(false) }
         var showGoToLine by remember { mutableStateOf(false) }
         var showMore by remember { mutableStateOf(false) }
@@ -247,6 +250,20 @@ class MainActivity : ComponentActivity() {
                 persistActiveTab()
             }
         }
+        fun insertAtCursor(value: String, wrapSelection: Boolean = false) {
+            val start = editorValue.selection.min
+            val end = editorValue.selection.max
+            val selected = editorValue.text.substring(start, end)
+            val inserted = if (wrapSelection && start != end) value.first() + selected + value.last() else value
+            val cursor = if (wrapSelection && start != end) start + 1 + selected.length else start + value.length
+            val updated = editorValue.text.replaceRange(start, end, inserted)
+            val selection = if (wrapSelection && start != end) TextRange(start + 1, start + 1 + selected.length) else TextRange(cursor)
+            updateDocument(TextFieldValue(updated, selection))
+        }
+        fun moveCursor(offset: Int) {
+            val position = (editorValue.selection.start + offset).coerceIn(0, editorValue.text.length)
+            editorValue = editorValue.copy(selection = TextRange(position))
+        }
         fun saveTo(uri: Uri): Boolean = runCatching {
             contentResolver.openOutputStream(uri, "wt")?.use {
                 it.write(TextFileCodec.encode(editorValue.text, "UTF-8"))
@@ -368,6 +385,21 @@ class MainActivity : ComponentActivity() {
                             showLineNumbers = it
                             prefs.edit().putBoolean("show_line_numbers", it).apply()
                         },
+                        showKeyboardToolbar = showKeyboardToolbar,
+                        onShowKeyboardToolbar = {
+                            showKeyboardToolbar = it
+                            prefs.edit().putBoolean("show_keyboard_toolbar", it).apply()
+                        },
+                        smartIndent = smartIndentEnabled,
+                        onSmartIndent = {
+                            smartIndentEnabled = it
+                            prefs.edit().putBoolean("smart_indent", it).apply()
+                        },
+                        autoPair = autoPairEnabled,
+                        onAutoPair = {
+                            autoPairEnabled = it
+                            prefs.edit().putBoolean("auto_pair", it).apply()
+                        },
                         onAbout = { page = "about" }
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
@@ -442,9 +474,10 @@ class MainActivity : ComponentActivity() {
                             BasicTextField(
                                 value = highlightedValue,
                                 onValueChange = { changed ->
-                                    updateDocument(applySmartIndent(applyAutoPair(
-                                        TextFieldValue(changed.text, changed.selection, changed.composition)
-                                    )))
+                                    var value = TextFieldValue(changed.text, changed.selection, changed.composition)
+                                    if (autoPairEnabled) value = applyAutoPair(value)
+                                    if (smartIndentEnabled) value = applySmartIndent(value)
+                                    updateDocument(value)
                                 },
                                 modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
                                     .onKeyEvent { event ->
@@ -481,6 +514,32 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             )
+                        }
+                        if (showKeyboardToolbar) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = { insertAtCursor("    ") }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tab") }
+                                TextButton(onClick = { undo() }, enabled = historyIndex > 0, contentPadding = PaddingValues(horizontal = 9.dp)) {
+                                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Desfazer", modifier = Modifier.size(18.dp))
+                                }
+                                TextButton(onClick = { redo() }, enabled = historyIndex < history.lastIndex, contentPadding = PaddingValues(horizontal = 9.dp)) {
+                                    Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Refazer", modifier = Modifier.size(18.dp))
+                                }
+                                TextButton(onClick = { moveCursor(-1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("←") }
+                                TextButton(onClick = { moveCursor(1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("→") }
+                                listOf("{}", "[]", "()", "\"\"", "''", ";", "=", "=>").forEach { symbol ->
+                                    TextButton(
+                                        onClick = { insertAtCursor(symbol, wrapSelection = symbol.length == 2 && symbol.first() in "{[('" ) },
+                                        contentPadding = PaddingValues(horizontal = 9.dp)
+                                    ) { Text(symbol) }
+                                }
+                                TextButton(onClick = {
+                                    editorValue = editorValue.copy(selection = TextRange(0, editorValue.text.length))
+                                }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tudo") }
+                            }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
                         val line = editorValue.text.take(editorValue.selection.start.coerceAtMost(editorValue.text.length))
