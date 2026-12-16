@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                         },
                         actions = {
                             if (page == "editor") {
-                                IconButton(onClick = { openFile.launch(arrayOf("*/*")) }) {
+                                IconButton(onClick = { if (dirty) pendingDiscard = "open" else openFile.launch(arrayOf("*/*")) }) {
                                     Icon(Icons.Default.OpenInNew, contentDescription = "Abrir arquivo")
                                 }
                                 IconButton(onClick = { saveFile.launch("documento.txt") }) {
