@@ -448,7 +448,24 @@ class MainActivity : ComponentActivity() {
                                 },
                                 modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
                                     .onKeyEvent { event ->
-                                        if (event.type == KeyEventType.KeyDown && event.key == Key.Tab) {
+                                        if (event.type != KeyEventType.KeyDown) {
+                                            false
+                                        } else if (event.isCtrlPressed) {
+                                            when {
+                                                event.key == Key.Z && event.isShiftPressed -> { redo(); true }
+                                                event.key == Key.Z -> { undo(); true }
+                                                event.key == Key.Y -> { redo(); true }
+                                                event.key == Key.S -> {
+                                                    val uri = currentUri
+                                                    if (uri == null) saveAs.launch(
+                                                        if (fileName == "Sem título") "documento.txt" else fileName
+                                                    ) else saveTo(uri)
+                                                    true
+                                                }
+                                                event.key == Key.F -> { showSearch = true; true }
+                                                else -> false
+                                            }
+                                        } else if (event.key == Key.Tab) {
                                             val start = editorValue.selection.min
                                             val end = editorValue.selection.max
                                             val updated = editorValue.text.replaceRange(start, end, "    ")
