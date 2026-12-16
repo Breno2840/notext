@@ -69,7 +69,6 @@ class MainActivity : ComponentActivity() {
         var replaceText by remember { mutableStateOf("") }
         var lineInput by remember { mutableStateOf("") }
         var statusMessage by remember { mutableStateOf<String?>(null) }
-        val editorScrollState = rememberScrollState()
         val history = remember { mutableStateListOf(TextFieldValue("")) }
         var historyIndex by remember { mutableIntStateOf(0) }
 
@@ -244,7 +243,6 @@ class MainActivity : ComponentActivity() {
                                     .width(48.dp)
                                     .fillMaxHeight()
                                     .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .55f))
-                                    .verticalScroll(editorScrollState)
                                     .padding(top = 12.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.End
                             ) {
@@ -272,7 +270,6 @@ class MainActivity : ComponentActivity() {
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
-                                scrollState = editorScrollState,
                                 decorationBox = { innerTextField ->
                                     Box {
                                         if (editorValue.text.isEmpty()) {
