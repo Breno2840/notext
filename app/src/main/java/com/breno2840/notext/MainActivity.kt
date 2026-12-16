@@ -113,13 +113,13 @@ class MainActivity : ComponentActivity() {
             val cursor = changed.selection.start
             if (changed.text.length != oldText.length + 1 ||
                 changed.selection.start != changed.selection.end ||
-                cursor <= 0 || changed.text.getOrNull(cursor - 1) != '\\n' ||
+                cursor <= 0 || changed.text.getOrNull(cursor - 1) != '\n' ||
                 changed.text.removeRange(cursor - 1, cursor) != oldText
             ) return changed
 
-            val lineStart = oldText.lastIndexOf('\\n').let { if (it < 0) 0 else it + 1 }
+            val lineStart = oldText.lastIndexOf('\n').let { if (it < 0) 0 else it + 1 }
             val previousLine = oldText.substring(lineStart)
-            val indentation = previousLine.takeWhile { it == ' ' || it == '\\t' }
+            val indentation = previousLine.takeWhile { it == ' ' || it == '\t' }
             val trimmed = previousLine.trimEnd()
             val extraIndent = if (trimmed.endsWith('{') || trimmed.endsWith('[') || trimmed.endsWith('(')) {
                 "    "
