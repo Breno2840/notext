@@ -203,6 +203,7 @@ class MainActivity : ComponentActivity() {
         }
 
         NotextTheme(themeName, useDynamic) {
+            val editorColors = MaterialTheme.colorScheme
             Scaffold(
                 topBar = {
                     TopAppBar(
@@ -292,7 +293,6 @@ class MainActivity : ComponentActivity() {
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
                     else -> Column(Modifier.fillMaxSize().padding(padding)) {
-                        val editorColors = MaterialTheme.colorScheme
                         val highlightedValue = remember(editorValue, fileName, editorColors) {
                             SyntaxHighlighter.highlight(editorValue, fileName, editorColors)
                         }
