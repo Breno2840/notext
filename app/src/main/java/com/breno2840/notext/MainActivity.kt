@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
 
 private data class EditorTab(
@@ -72,6 +73,8 @@ class MainActivity : ComponentActivity() {
         var page by remember { mutableStateOf("editor") }
         var themeName by remember { mutableStateOf(prefs.getString("theme", "Verde") ?: "Verde") }
         var useDynamic by remember { mutableStateOf(prefs.getBoolean("dynamic_colors", false)) }
+        var editorFontSize by remember { mutableFloatStateOf(prefs.getFloat("editor_font_size", 16f).coerceIn(12f, 24f)) }
+        var showLineNumbers by remember { mutableStateOf(prefs.getBoolean("show_line_numbers", true)) }
         var showSearch by remember { mutableStateOf(false) }
         var showGoToLine by remember { mutableStateOf(false) }
         var showMore by remember { mutableStateOf(false) }
@@ -289,6 +292,16 @@ class MainActivity : ComponentActivity() {
                             useDynamic = it
                             prefs.edit().putBoolean("dynamic_colors", it).apply()
                         },
+                        editorFontSize = editorFontSize,
+                        onEditorFontSize = {
+                            editorFontSize = it
+                            prefs.edit().putFloat("editor_font_size", it).apply()
+                        },
+                        showLineNumbers = showLineNumbers,
+                        onShowLineNumbers = {
+                            showLineNumbers = it
+                            prefs.edit().putBoolean("show_line_numbers", it).apply()
+                        },
                         onAbout = { page = "about" }
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
@@ -338,7 +351,7 @@ class MainActivity : ComponentActivity() {
                             val activeLine = editorValue.text.take(editorValue.selection.start.coerceAtMost(editorValue.text.length))
                                 .count { it == '\n' } + 1
                             val lineCount = editorValue.text.count { it == '\n' } + 1
-                            Column(
+                            if (showLineNumbers) Column(
                                 modifier = Modifier
                                     .width(48.dp)
                                     .fillMaxHeight()
@@ -352,7 +365,8 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.padding(end = 10.dp),
                                         style = MaterialTheme.typography.bodyLarge.copy(
                                             fontFamily = FontFamily.Monospace,
-                                            lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+                                            fontSize = editorFontSize.sp,
+                                            lineHeight = (editorFontSize * 1.5f).sp
                                         ),
                                         color = if (index + 1 == activeLine) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f)
@@ -367,8 +381,9 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = FontFamily.Monospace,
+                                    fontSize = editorFontSize.sp,
                                     color = MaterialTheme.colorScheme.onBackground,
-                                    lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+                                    lineHeight = (editorFontSize * 1.5f).sp
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
@@ -377,7 +392,7 @@ class MainActivity : ComponentActivity() {
                                         if (editorValue.text.isEmpty()) {
                                             Text("Comece a escrever…",
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace))
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontSize = editorFontSize.sp))
                                         }
                                         innerTextField()
                                     }
