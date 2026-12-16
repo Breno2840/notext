@@ -1,6 +1,7 @@
 package com.breno2840.notext
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -105,7 +106,7 @@ internal object SyntaxHighlighter {
             Kind.KOTLIN, Kind.JAVA, Kind.JAVASCRIPT, Kind.TYPESCRIPT, Kind.CSS, Kind.SQL
         )
         val markupComments = language == Kind.XML
-        val builder = buildAnnotatedString { append(source) }
+        val builder = AnnotatedString.Builder(source)
 
         fun paint(start: Int, end: Int, style: SpanStyle) {
             if (start < end) builder.addStyle(style, start, end)
