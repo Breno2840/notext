@@ -108,6 +108,35 @@ class MainActivity : ComponentActivity() {
             dirty = true
             persistActiveTab()
         }
+        fun applySmartIndent(changed: TextFieldValue): TextFieldValue {
+            val oldText = editorValue.text
+            val cursor = changed.selection.start
+            if (changed.text.length != oldText.length + 1 ||
+                changed.selection.start != changed.selection.end ||
+                cursor <= 0 || changed.text.getOrNull(cursor - 1) != '\\n' ||
+                changed.text.removeRange(cursor - 1, cursor) != oldText
+            ) return changed
+
+            val lineStart = oldText.lastIndexOf('\\n').let { if (it < 0) 0 else it + 1 }
+            val previousLine = oldText.substring(lineStart)
+            val indentation = previousLine.takeWhile { it == ' ' || it == '\\t' }
+            val trimmed = previousLine.trimEnd()
+            val extraIndent = if (trimmed.endsWith('{') || trimmed.endsWith('[') || trimmed.endsWith('(')) {
+                "    "
+            } else {
+                ""
+            }
+            val insertedIndent = indentation + extraIndent
+            if (insertedIndent.isEmpty()) return changed
+
+            val newText = changed.text.substring(0, cursor) + insertedIndent +
+                changed.text.substring(cursor)
+            return TextFieldValue(
+                newText,
+                TextRange(cursor + insertedIndent.length),
+                changed.composition
+            )
+        }
         fun loadDocument(value: String, uri: Uri?, name: String) {
             editorValue = TextFieldValue(value)
             currentUri = uri
@@ -376,7 +405,9 @@ class MainActivity : ComponentActivity() {
                             BasicTextField(
                                 value = highlightedValue,
                                 onValueChange = { changed ->
-                                    updateDocument(TextFieldValue(changed.text, changed.selection, changed.composition))
+                                    updateDocument(applySmartIndent(
+                                        TextFieldValue(changed.text, changed.selection, changed.composition)
+                                    ))
                                 },
                                 modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
