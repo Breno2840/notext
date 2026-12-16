@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +34,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
+
+private data class EditorTab(
+    val id: Int,
+    val name: String,
+    val text: String,
+    val uri: Uri?,
+    val dirty: Boolean,
+    val history: List<TextFieldValue>,
+    val historyIndex: Int
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +82,16 @@ class MainActivity : ComponentActivity() {
         var statusMessage by remember { mutableStateOf<String?>(null) }
         val history = remember { mutableStateListOf(TextFieldValue("")) }
         var historyIndex by remember { mutableIntStateOf(0) }
+        val tabs = remember { mutableStateListOf(EditorTab(1, "Sem título", "", null, false, listOf(TextFieldValue("")), 0)) }
+        var activeTabId by remember { mutableIntStateOf(1) }
+        var nextTabId by remember { mutableIntStateOf(2) }
 
+        fun persistActiveTab() {
+            val index = tabs.indexOfFirst { it.id == activeTabId }
+            if (index >= 0) tabs[index] = EditorTab(
+                activeTabId, fileName, editorValue.text, currentUri, dirty, history.toList(), historyIndex
+            )
+        }
         fun updateDocument(value: TextFieldValue) {
             if (value.text == editorValue.text) {
                 editorValue = value
@@ -83,6 +103,7 @@ class MainActivity : ComponentActivity() {
             if (history.size > 101) history.removeAt(0)
             historyIndex = history.lastIndex
             dirty = true
+            persistActiveTab()
         }
         fun loadDocument(value: String, uri: Uri?, name: String) {
             editorValue = TextFieldValue(value)
@@ -92,12 +113,61 @@ class MainActivity : ComponentActivity() {
             history.clear()
             history.add(editorValue)
             historyIndex = 0
+            persistActiveTab()
+        }
+        fun createTab() {
+            persistActiveTab()
+            val id = nextTabId++
+            activeTabId = id
+            tabs.add(EditorTab(id, "Sem título", "", null, false, listOf(TextFieldValue("")), 0))
+            loadDocument("", null, "Sem título")
+        }
+        fun openInNewTab(value: String, uri: Uri, name: String) {
+            createTab()
+            loadDocument(value, uri, name)
+        }
+        fun switchTab(id: Int) {
+            if (id == activeTabId) return
+            persistActiveTab()
+            val tab = tabs.firstOrNull { it.id == id } ?: return
+            activeTabId = tab.id
+            editorValue = TextFieldValue(tab.text)
+            fileName = tab.name
+            currentUri = tab.uri
+            dirty = tab.dirty
+            history.clear()
+            history.addAll(tab.history)
+            if (history.isEmpty()) history.add(editorValue)
+            historyIndex = tab.historyIndex.coerceIn(0, history.lastIndex)
+        }
+        fun closeTab(id: Int) {
+            if (tabs.size <= 1) return
+            val index = tabs.indexOfFirst { it.id == id }
+            if (index < 0) return
+            if (id == activeTabId && dirty) {
+                statusMessage = "Salve ou descarte as alterações antes de fechar esta aba."
+                return
+            }
+            tabs.removeAt(index)
+            if (id == activeTabId) {
+                val replacement = tabs[(index - 1).coerceAtLeast(0)]
+                activeTabId = replacement.id
+                editorValue = TextFieldValue(replacement.text)
+                fileName = replacement.name
+                currentUri = replacement.uri
+                dirty = replacement.dirty
+                history.clear()
+                history.addAll(replacement.history)
+                if (history.isEmpty()) history.add(editorValue)
+                historyIndex = replacement.historyIndex.coerceIn(0, history.lastIndex)
+            }
         }
         fun undo() {
             if (historyIndex > 0) {
                 historyIndex--
                 editorValue = history[historyIndex]
                 dirty = true
+                persistActiveTab()
             }
         }
         fun redo() {
@@ -105,6 +175,7 @@ class MainActivity : ComponentActivity() {
                 historyIndex++
                 editorValue = history[historyIndex]
                 dirty = true
+                persistActiveTab()
             }
         }
         fun saveTo(uri: Uri): Boolean = runCatching {
@@ -114,6 +185,7 @@ class MainActivity : ComponentActivity() {
             currentUri = uri
             fileName = displayName(uri)
             dirty = false
+            persistActiveTab()
         }.onFailure { statusMessage = "Falha ao salvar: ${it.localizedMessage ?: "erro desconhecido"}" }.isSuccess
 
         val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -123,7 +195,7 @@ class MainActivity : ComponentActivity() {
                     input.copyTo(output)
                     output.toByteArray()
                 } ?: error("Não foi possível ler o arquivo.")
-                loadDocument(TextFileCodec.decode(bytes), uri, displayName(uri))
+                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri))
             }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
         }
         val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -172,7 +244,7 @@ class MainActivity : ComponentActivity() {
                                     }, onClick = {
                                         showMore = false
                                         if (dirty) pendingDiscard = "new"
-                                        else loadDocument("", null, "Sem título")
+                                        else createTab()
                                     })
                                     DropdownMenuItem(text = { Text("Salvar como…") }, leadingIcon = {
                                         Icon(Icons.Default.SaveAs, null)
@@ -220,6 +292,27 @@ class MainActivity : ComponentActivity() {
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
                     else -> Column(Modifier.fillMaxSize().padding(padding)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            tabs.forEach { tab ->
+                                FilterChip(
+                                    selected = tab.id == activeTabId,
+                                    onClick = { switchTab(tab.id) },
+                                    label = { Text(tab.name + if (tab.dirty) " •" else "", maxLines = 1) },
+                                    trailingIcon = if (tabs.size > 1) ({
+                                        IconButton(onClick = { closeTab(tab.id) }, modifier = Modifier.size(24.dp)) {
+                                            Icon(Icons.Default.Close, contentDescription = "Fechar ${tab.name}", modifier = Modifier.size(14.dp))
+                                        }
+                                    }) else null,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                            }
+                            IconButton(onClick = { createTab() }) {
+                                Icon(Icons.Default.Add, contentDescription = "Nova aba")
+                            }
+                        }
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -316,7 +409,7 @@ class MainActivity : ComponentActivity() {
                         val target = pendingDiscard
                         pendingDiscard = ""
                         if (target == "open") openFile.launch(arrayOf("*/*"))
-                        else loadDocument("", null, "Sem título")
+                        else createTab()
                     }) { Text("Descartar") }
                 },
                 dismissButton = { TextButton(onClick = { pendingDiscard = "" }) { Text("Cancelar") } }
