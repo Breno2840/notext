@@ -49,6 +49,12 @@ fun SettingsScreen(
     onEditorFontSize: (Float) -> Unit,
     showLineNumbers: Boolean,
     onShowLineNumbers: (Boolean) -> Unit,
+    showKeyboardToolbar: Boolean = true,
+    onShowKeyboardToolbar: (Boolean) -> Unit = {},
+    smartIndent: Boolean = true,
+    onSmartIndent: (Boolean) -> Unit = {},
+    autoPair: Boolean = true,
+    onAutoPair: (Boolean) -> Unit = {},
     onAbout: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -102,6 +108,29 @@ fun SettingsScreen(
                 Text("Exibir números ao lado do texto", style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = showLineNumbers, onCheckedChange = onShowLineNumbers)
+        }
+        HorizontalDivider()
+        Text("Assistência de edição", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Barra de ferramentas", style = MaterialTheme.typography.titleMedium)
+                Text("Símbolos e ações rápidas acima do teclado", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = showKeyboardToolbar, onCheckedChange = onShowKeyboardToolbar)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Indentação automática", style = MaterialTheme.typography.titleMedium)
+                Text("Manter recuo ao iniciar uma nova linha", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = smartIndent, onCheckedChange = onSmartIndent)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Fechamento automático", style = MaterialTheme.typography.titleMedium)
+                Text("Completar parênteses, colchetes e aspas", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = autoPair, onCheckedChange = onAutoPair)
         }
         HorizontalDivider()
         ListItem(
