@@ -111,27 +111,18 @@ class MainActivity : ComponentActivity() {
         fun applyAutoPair(changed: TextFieldValue): TextFieldValue {
             val oldText = editorValue.text
             val cursor = changed.selection.start
-            if (changed.selection.start != changed.selection.end) return changed
+            if (changed.selection.start != changed.selection.end ||
+                changed.text.length != oldText.length + 1 || cursor <= 0
+            ) return changed
 
-            // Move past an existing closing character instead of duplicating it.
-            if (changed.text == oldText && cursor < oldText.length &&
-                oldText[cursor] in ")]}\"'"
-            ) {
-                val expectedOpen = when (oldText[cursor]) {
-                    ')' -> '('
-                    ']' -> '['
-                    '}' -> '{'
-                    '"' -> '"'
-                    '\'' -> '\''
-                    else -> null
-                }
-                if (oldText.getOrNull(cursor - 1) == expectedOpen) {
-                    return changed.copy(selection = TextRange(cursor + 1))
-                }
+            val inserted = changed.text.getOrNull(cursor - 1) ?: return changed
+            if (changed.text.removeRange(cursor - 1, cursor) != oldText) return changed
+
+            // If the typed character is already at the cursor, move over it.
+            if (inserted in ")]}\"'" && oldText.getOrNull(cursor) == inserted) {
+                return TextFieldValue(oldText, TextRange(cursor + 1), changed.composition)
             }
 
-            if (changed.text.length != oldText.length + 1 || cursor <= 0) return changed
-            val inserted = changed.text.getOrNull(cursor - 1) ?: return changed
             val closing = when (inserted) {
                 '(' -> ')'
                 '[' -> ']'
@@ -140,7 +131,6 @@ class MainActivity : ComponentActivity() {
                 '\'' -> '\''
                 else -> return changed
             }
-            if (changed.text.removeRange(cursor - 1, cursor) != oldText) return changed
             if (inserted in setOf('"', '\'') && oldText.getOrNull(cursor - 2) == '\\') {
                 return changed
             }
