@@ -51,7 +51,8 @@ private data class EditorTab(
     val uri: Uri?,
     val dirty: Boolean,
     val history: List<TextFieldValue>,
-    val historyIndex: Int
+    val historyIndex: Int,
+    val encoding: String = "UTF-8"
 )
 
 class MainActivity : ComponentActivity() {
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
         var fileName by remember { mutableStateOf("Sem título") }
         var currentUri by remember { mutableStateOf<Uri?>(null) }
         var dirty by remember { mutableStateOf(false) }
+        var fileEncoding by remember { mutableStateOf("UTF-8") }
         var page by remember { mutableStateOf("home") }
         var previousPage by remember { mutableStateOf("home") }
         var recentDocuments by remember {
@@ -99,6 +101,7 @@ class MainActivity : ComponentActivity() {
         var autoPairEnabled by remember { mutableStateOf(prefs.getBoolean("auto_pair", true)) }
         var showSearch by remember { mutableStateOf(false) }
         var showGoToLine by remember { mutableStateOf(false) }
+        var showEncodingDialog by remember { mutableStateOf(false) }
         var showMore by remember { mutableStateOf(false) }
         var pendingDiscard by remember { mutableStateOf("") }
         var searchText by remember { mutableStateOf("") }
@@ -126,7 +129,7 @@ class MainActivity : ComponentActivity() {
         fun persistActiveTab() {
             val index = tabs.indexOfFirst { it.id == activeTabId }
             if (index >= 0) tabs[index] = EditorTab(
-                activeTabId, fileName, editorValue.text, currentUri, dirty, history.toList(), historyIndex
+                activeTabId, fileName, editorValue.text, currentUri, dirty, history.toList(), historyIndex, fileEncoding
             )
         }
         fun updateDocument(value: TextFieldValue) {
@@ -203,10 +206,11 @@ class MainActivity : ComponentActivity() {
                 changed.composition
             )
         }
-        fun loadDocument(value: String, uri: Uri?, name: String) {
+        fun loadDocument(value: String, uri: Uri?, name: String, encoding: String = "UTF-8") {
             editorValue = TextFieldValue(value)
             currentUri = uri
             fileName = name
+            fileEncoding = encoding
             dirty = false
             history.clear()
             history.add(editorValue)
@@ -220,9 +224,9 @@ class MainActivity : ComponentActivity() {
             tabs.add(EditorTab(id, "Sem título", "", null, false, listOf(TextFieldValue("")), 0))
             loadDocument("", null, "Sem título")
         }
-        fun openInNewTab(value: String, uri: Uri, name: String) {
+        fun openInNewTab(value: String, uri: Uri, name: String, encoding: String) {
             createTab()
-            loadDocument(value, uri, name)
+            loadDocument(value, uri, name, encoding)
         }
         fun openRecent(item: RecentDocument) {
             runCatching {
@@ -232,7 +236,7 @@ class MainActivity : ComponentActivity() {
                     input.copyTo(output)
                     output.toByteArray()
                 } ?: error("Não foi possível ler este arquivo.")
-                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri))
+                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri), TextFileCodec.detectCharset(bytes))
                 addRecent(uri, displayName(uri))
                 page = "editor"
             }.onFailure {
@@ -250,6 +254,7 @@ class MainActivity : ComponentActivity() {
             fileName = tab.name
             currentUri = tab.uri
             dirty = tab.dirty
+            fileEncoding = tab.encoding
             history.clear()
             history.addAll(tab.history)
             if (history.isEmpty()) history.add(editorValue)
@@ -271,6 +276,7 @@ class MainActivity : ComponentActivity() {
                 fileName = replacement.name
                 currentUri = replacement.uri
                 dirty = replacement.dirty
+                fileEncoding = replacement.encoding
                 history.clear()
                 history.addAll(replacement.history)
                 if (history.isEmpty()) history.add(editorValue)
@@ -309,7 +315,7 @@ class MainActivity : ComponentActivity() {
         }
         fun saveTo(uri: Uri): Boolean = runCatching {
             contentResolver.openOutputStream(uri, "wt")?.use {
-                it.write(TextFileCodec.encode(editorValue.text, "UTF-8"))
+                it.write(TextFileCodec.encode(editorValue.text, fileEncoding))
             } ?: error("Não foi possível abrir o destino para gravação.")
             currentUri = uri
             fileName = displayName(uri)
@@ -326,7 +332,7 @@ class MainActivity : ComponentActivity() {
                     output.toByteArray()
                 } ?: error("Não foi possível ler o arquivo.")
                 runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri))
+                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri), TextFileCodec.detectCharset(bytes))
                 addRecent(uri, displayName(uri))
                 page = "editor"
             }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
@@ -392,6 +398,11 @@ class MainActivity : ComponentActivity() {
                                         showMore = false
                                         saveAs.launch(if (fileName == "Sem título") "documento.txt" else fileName)
                                     })
+                                    DropdownMenuItem(
+                                        text = { Text("Codificação: $fileEncoding") },
+                                        leadingIcon = { Icon(Icons.Default.TextFormat, null) },
+                                        onClick = { showMore = false; showEncodingDialog = true }
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("Compartilhar texto") },
                                         leadingIcon = { Icon(Icons.Default.Share, null) },
@@ -629,7 +640,7 @@ class MainActivity : ComponentActivity() {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text("UTF-8", style = MaterialTheme.typography.labelSmall)
+                                Text(fileEncoding, style = MaterialTheme.typography.labelSmall)
                                 Spacer(Modifier.width(16.dp))
                                 Text("Ln $line, Col $column", style = MaterialTheme.typography.labelSmall)
                                 Spacer(Modifier.weight(1f))
@@ -696,6 +707,45 @@ class MainActivity : ComponentActivity() {
                         }) { Text("Substituir tudo") }
                         TextButton(onClick = { showSearch = false }) { Text("Fechar") }
                     }
+                }
+            )
+        }
+        if (showEncodingDialog) {
+            val encodings = listOf("UTF-8", "UTF-16LE", "UTF-16BE", "windows-1252", "ISO-8859-1")
+            AlertDialog(
+                onDismissRequest = { showEncodingDialog = false },
+                title = { Text("Codificação do arquivo") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Escolha como o documento será salvo. A detecção automática é usada ao abrir arquivos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        encodings.forEach { encoding ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = fileEncoding.equals(encoding, ignoreCase = true),
+                                    onClick = {
+                                        fileEncoding = encoding
+                                        if (currentUri != null) dirty = true
+                                        persistActiveTab()
+                                        showEncodingDialog = false
+                                    }
+                                )
+                                Text(
+                                    if (encoding == "windows-1252") "Windows-1252" else encoding,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showEncodingDialog = false }) { Text("Fechar") }
                 }
             )
         }
