@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
 
+private data class RecentDocument(val uri: String, val name: String)
+
 private data class EditorTab(
     val id: Int,
     val name: String,
@@ -75,7 +77,18 @@ class MainActivity : ComponentActivity() {
         var fileName by remember { mutableStateOf("Sem título") }
         var currentUri by remember { mutableStateOf<Uri?>(null) }
         var dirty by remember { mutableStateOf(false) }
-        var page by remember { mutableStateOf("editor") }
+        var page by remember { mutableStateOf("home") }
+        var previousPage by remember { mutableStateOf("home") }
+        var recentDocuments by remember {
+            mutableStateOf(runCatching {
+                val array = org.json.JSONArray(prefs.getString("recent_documents", "[]"))
+                (0 until array.length()).mapNotNull { i ->
+                    val item = array.optJSONObject(i) ?: return@mapNotNull null
+                    val uri = item.optString("uri").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    RecentDocument(uri, item.optString("name").ifBlank { "Documento" })
+                }.take(10)
+            }.getOrDefault(emptyList()))
+        }
         var themeName by remember { mutableStateOf(prefs.getString("theme", "Verde") ?: "Verde") }
         var useDynamic by remember { mutableStateOf(prefs.getBoolean("dynamic_colors", false)) }
         var editorFontSize by remember { mutableFloatStateOf(prefs.getFloat("editor_font_size", 16f).coerceIn(12f, 24f)) }
@@ -97,6 +110,35 @@ class MainActivity : ComponentActivity() {
         var activeTabId by remember { mutableIntStateOf(1) }
         var nextTabId by remember { mutableIntStateOf(2) }
 
+        fun persistRecentDocuments() {
+            val array = org.json.JSONArray()
+            recentDocuments.forEach { item ->
+                array.put(org.json.JSONObject().put("uri", item.uri).put("name", item.name))
+            }
+            prefs.edit().putString("recent_documents", array.toString()).apply()
+        }
+        fun addRecent(uri: Uri, name: String) {
+            recentDocuments = (listOf(RecentDocument(uri.toString(), name)) +
+                recentDocuments.filterNot { it.uri == uri.toString() }).take(10)
+            persistRecentDocuments()
+        }
+        fun openRecent(item: RecentDocument) {
+            runCatching {
+                val uri = Uri.parse(item.uri)
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    input.copyTo(output)
+                    output.toByteArray()
+                } ?: error("Não foi possível ler este arquivo.")
+                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri))
+                addRecent(uri, displayName(uri))
+                page = "editor"
+            }.onFailure {
+                statusMessage = "Não foi possível abrir este arquivo. Talvez o acesso tenha sido revogado."
+                recentDocuments = recentDocuments.filterNot { it.uri == item.uri }
+                persistRecentDocuments()
+            }
+        }
         fun persistActiveTab() {
             val index = tabs.indexOfFirst { it.id == activeTabId }
             if (index >= 0) tabs[index] = EditorTab(
@@ -271,6 +313,7 @@ class MainActivity : ComponentActivity() {
             currentUri = uri
             fileName = displayName(uri)
             dirty = false
+            addRecent(uri, fileName)
             persistActiveTab()
         }.onFailure { statusMessage = "Falha ao salvar: ${it.localizedMessage ?: "erro desconhecido"}" }.isSuccess
 
@@ -281,7 +324,10 @@ class MainActivity : ComponentActivity() {
                     input.copyTo(output)
                     output.toByteArray()
                 } ?: error("Não foi possível ler o arquivo.")
+                runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
                 openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri))
+                addRecent(uri, displayName(uri))
+                page = "editor"
             }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
         }
         val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -306,7 +352,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         navigationIcon = {
-                            if (page != "editor") IconButton(onClick = { page = "editor" }) {
+                            if (page == "settings" || page == "about") IconButton(onClick = { page = previousPage }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                             }
                         },
@@ -326,6 +372,12 @@ class MainActivity : ComponentActivity() {
                                     Icon(Icons.Default.MoreVert, contentDescription = "Mais opções")
                                 }
                                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                                    DropdownMenuItem(text = { Text("Início") }, leadingIcon = {
+                                        Icon(Icons.Default.Home, null)
+                                    }, onClick = {
+                                        showMore = false
+                                        if (dirty) pendingDiscard = "home" else page = "home"
+                                    })
                                     DropdownMenuItem(text = { Text("Novo documento") }, leadingIcon = {
                                         Icon(Icons.Default.NoteAdd, null)
                                     }, onClick = {
@@ -355,7 +407,7 @@ class MainActivity : ComponentActivity() {
                                     HorizontalDivider()
                                     DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = {
                                         Icon(Icons.Default.Settings, null)
-                                    }, onClick = { showMore = false; page = "settings" })
+                                    }, onClick = { showMore = false; previousPage = page; page = "settings" })
                                 }
                             }
                         }
@@ -363,6 +415,17 @@ class MainActivity : ComponentActivity() {
                 }
             ) { padding ->
                 when (page) {
+                    "home" -> HomeScreen(
+                        modifier = Modifier.padding(padding),
+                        recentDocuments = recentDocuments,
+                        onCreate = { createTab(); page = "editor" },
+                        onOpen = { if (dirty) pendingDiscard = "open" else openFile.launch(arrayOf("*/*")) },
+                        onRecent = { openRecent(it) },
+                        onRemoveRecent = { item ->
+                            recentDocuments = recentDocuments.filterNot { it.uri == item.uri }
+                            persistRecentDocuments()
+                        }
+                    )
                     "settings" -> SettingsScreen(
                         modifier = Modifier.padding(padding),
                         selected = themeName,
@@ -400,7 +463,7 @@ class MainActivity : ComponentActivity() {
                             autoPairEnabled = it
                             prefs.edit().putBoolean("auto_pair", it).apply()
                         },
-                        onAbout = { page = "about" }
+                        onAbout = { previousPage = page; page = "about" }
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
                     else -> Column(Modifier.fillMaxSize().padding(padding)) {
@@ -574,8 +637,11 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick = {
                         val target = pendingDiscard
                         pendingDiscard = ""
-                        if (target == "open") openFile.launch(arrayOf("*/*"))
-                        else createTab()
+                        when (target) {
+                            "open" -> openFile.launch(arrayOf("*/*"))
+                            "home" -> page = "home"
+                            else -> { createTab(); page = "editor" }
+                        }
                     }) { Text("Descartar") }
                 },
                 dismissButton = { TextButton(onClick = { pendingDiscard = "" }) { Text("Cancelar") } }
@@ -647,6 +713,84 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest = { statusMessage = null }, confirmButton = {
                 TextButton(onClick = { statusMessage = null }) { Text("OK") }
             }, text = { Text(message) })
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    modifier: Modifier = Modifier,
+    recentDocuments: List<RecentDocument>,
+    onCreate: () -> Unit,
+    onOpen: () -> Unit,
+    onRecent: (RecentDocument) -> Unit,
+    onRemoveRecent: (RecentDocument) -> Unit
+) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Seus documentos", style = MaterialTheme.typography.headlineSmall)
+            Text("Crie um texto ou continue de onde parou.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalButton(onClick = onCreate, modifier = Modifier.weight(1f).height(58.dp)) {
+                Icon(Icons.Default.NoteAdd, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Novo")
+            }
+            OutlinedButton(onClick = onOpen, modifier = Modifier.weight(1f).height(58.dp)) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Abrir arquivo")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Recentes", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            if (recentDocuments.isNotEmpty()) {
+                Text("${recentDocuments.size}", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (recentDocuments.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(42.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f))
+                Text("Ainda não há documentos", style = MaterialTheme.typography.titleSmall)
+                Text("Os arquivos que você abrir ou salvar aparecerão aqui.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            recentDocuments.forEach { item ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(onClick = { onRecent(item) }, modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Description, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.name, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
+                                Text("Arquivo local", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    IconButton(onClick = { onRemoveRecent(item) }) {
+                        Icon(Icons.Default.Close, contentDescription = "Remover dos recentes")
+                    }
+                }
+            }
         }
     }
 }
