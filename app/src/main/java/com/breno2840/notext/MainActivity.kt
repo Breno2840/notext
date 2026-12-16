@@ -9,9 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.Save
+import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         var dirty by remember { mutableStateOf(false) }
         var page by remember { mutableStateOf("editor") }
         var themeName by remember { mutableStateOf("Verde") }
-        var useDynamic by remember { mutableStateOf(true) }
+        var useDynamic by remember { mutableStateOf(false) }
 
         val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) runCatching {
@@ -86,10 +86,10 @@ class MainActivity : ComponentActivity() {
                         actions = {
                             if (page == "editor") {
                                 IconButton(onClick = { openFile.launch(arrayOf("*/*")) }) {
-                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Abrir arquivo")
+                                    Icon(Icons.Default.OpenInNew, contentDescription = "Abrir arquivo")
                                 }
                                 IconButton(onClick = { saveFile.launch("documento.txt") }) {
-                                    Icon(Icons.AutoMirrored.Filled.Save, contentDescription = "Salvar como")
+                                    Icon(Icons.Default.Save, contentDescription = "Salvar como")
                                 }
                                 IconButton(onClick = { page = "settings" }) {
                                     Icon(Icons.Default.Settings, contentDescription = "Configurações")
@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null,
+                            Icon(Icons.Default.InsertDriveFile, null,
                                 tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
                             Text(if (currentUri == null) "Novo documento" else "Arquivo aberto",
