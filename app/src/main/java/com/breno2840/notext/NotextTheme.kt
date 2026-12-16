@@ -45,6 +45,10 @@ fun SettingsScreen(
     onTheme: (String) -> Unit,
     dynamic: Boolean,
     onDynamic: (Boolean) -> Unit,
+    editorFontSize: Float,
+    onEditorFontSize: (Float) -> Unit,
+    showLineNumbers: Boolean,
+    onShowLineNumbers: (Boolean) -> Unit,
     onAbout: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -76,6 +80,28 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall)
             }
             Switch(dynamic, onDynamic)
+        }
+        HorizontalDivider()
+        Text("Editor", style = MaterialTheme.typography.titleLarge)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tamanho da fonte", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.weight(1f))
+                Text("${editorFontSize.toInt()} sp", style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            Slider(value = editorFontSize, onValueChange = onEditorFontSize,
+                valueRange = 12f..24f, steps = 11)
+            Text("Ajuste o tamanho do texto exibido no editor.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Numeração de linhas", style = MaterialTheme.typography.titleMedium)
+                Text("Exibir números ao lado do texto", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = showLineNumbers, onCheckedChange = onShowLineNumbers)
         }
         HorizontalDivider()
         ListItem(
