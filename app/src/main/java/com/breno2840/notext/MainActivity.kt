@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         var replaceText by remember { mutableStateOf("") }
         var lineInput by remember { mutableStateOf("") }
         var statusMessage by remember { mutableStateOf<String?>(null) }
+        val editorScrollState = rememberScrollState()
         val history = remember { mutableStateListOf(TextFieldValue("")) }
         var historyIndex by remember { mutableIntStateOf(0) }
 
@@ -234,28 +235,54 @@ class MainActivity : ComponentActivity() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                        BasicTextField(
-                            value = editorValue,
-                            onValueChange = ::updateDocument,
-                            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
-                            decorationBox = { innerTextField ->
-                                Box {
-                                    if (editorValue.text.isEmpty()) {
-                                        Text("Comece a escrever…",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace))
-                                    }
-                                    innerTextField()
+                        Row(Modifier.fillMaxSize().weight(1f)) {
+                            val lineCount = editorValue.text.count { it == '\n' } + 1
+                            Column(
+                                modifier = Modifier
+                                    .width(48.dp)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .55f))
+                                    .verticalScroll(editorScrollState)
+                                    .padding(top = 12.dp, bottom = 12.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                repeat(lineCount) { index ->
+                                    Text(
+                                        text = (index + 1).toString(),
+                                        modifier = Modifier.padding(end = 10.dp),
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+                                        ),
+                                        color = if (index + 1 == line) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f)
+                                    )
                                 }
                             }
-                        )
+                            BasicTextField(
+                                value = editorValue,
+                                onValueChange = ::updateDocument,
+                                modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
+                                scrollState = editorScrollState,
+                                decorationBox = { innerTextField ->
+                                    Box {
+                                        if (editorValue.text.isEmpty()) {
+                                            Text("Comece a escrever…",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace))
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+                        }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
                         val line = editorValue.text.take(editorValue.selection.start.coerceAtMost(editorValue.text.length))
                             .count { it == '\n' } + 1
