@@ -236,6 +236,8 @@ class MainActivity : ComponentActivity() {
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
                         Row(Modifier.fillMaxSize().weight(1f)) {
+                            val activeLine = editorValue.text.take(editorValue.selection.start.coerceAtMost(editorValue.text.length))
+                                .count { it == '\n' } + 1
                             val lineCount = editorValue.text.count { it == '\n' } + 1
                             Column(
                                 modifier = Modifier
@@ -254,7 +256,7 @@ class MainActivity : ComponentActivity() {
                                             fontFamily = FontFamily.Monospace,
                                             lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
                                         ),
-                                        color = if (index + 1 == line) MaterialTheme.colorScheme.primary
+                                        color = if (index + 1 == activeLine) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f)
                                     )
                                 }
