@@ -37,6 +37,7 @@ fun NotextTheme(themeName: String, useDynamic: Boolean, content: @Composable () 
     MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     modifier: Modifier,
