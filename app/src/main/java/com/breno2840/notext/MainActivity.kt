@@ -122,23 +122,6 @@ class MainActivity : ComponentActivity() {
                 recentDocuments.filterNot { it.uri == uri.toString() }).take(10)
             persistRecentDocuments()
         }
-        fun openRecent(item: RecentDocument) {
-            runCatching {
-                val uri = Uri.parse(item.uri)
-                val bytes = contentResolver.openInputStream(uri)?.use { input ->
-                    val output = ByteArrayOutputStream()
-                    input.copyTo(output)
-                    output.toByteArray()
-                } ?: error("Não foi possível ler este arquivo.")
-                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri))
-                addRecent(uri, displayName(uri))
-                page = "editor"
-            }.onFailure {
-                statusMessage = "Não foi possível abrir este arquivo. Talvez o acesso tenha sido revogado."
-                recentDocuments = recentDocuments.filterNot { it.uri == item.uri }
-                persistRecentDocuments()
-            }
-        }
         fun persistActiveTab() {
             val index = tabs.indexOfFirst { it.id == activeTabId }
             if (index >= 0) tabs[index] = EditorTab(
@@ -239,6 +222,23 @@ class MainActivity : ComponentActivity() {
         fun openInNewTab(value: String, uri: Uri, name: String) {
             createTab()
             loadDocument(value, uri, name)
+        }
+        fun openRecent(item: RecentDocument) {
+            runCatching {
+                val uri = Uri.parse(item.uri)
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    input.copyTo(output)
+                    output.toByteArray()
+                } ?: error("Não foi possível ler este arquivo.")
+                openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri))
+                addRecent(uri, displayName(uri))
+                page = "editor"
+            }.onFailure {
+                statusMessage = "Não foi possível abrir este arquivo. Talvez o acesso tenha sido revogado."
+                recentDocuments = recentDocuments.filterNot { it.uri == item.uri }
+                persistRecentDocuments()
+            }
         }
         fun switchTab(id: Int) {
             if (id == activeTabId) return
