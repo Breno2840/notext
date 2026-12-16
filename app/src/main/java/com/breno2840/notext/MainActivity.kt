@@ -1,6 +1,7 @@
 package com.breno2840.notext
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -391,6 +392,20 @@ class MainActivity : ComponentActivity() {
                                         showMore = false
                                         saveAs.launch(if (fileName == "Sem título") "documento.txt" else fileName)
                                     })
+                                    DropdownMenuItem(
+                                        text = { Text("Compartilhar texto") },
+                                        leadingIcon = { Icon(Icons.Default.Share, null) },
+                                        enabled = editorValue.text.isNotBlank(),
+                                        onClick = {
+                                            showMore = false
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, fileName)
+                                                putExtra(Intent.EXTRA_TEXT, editorValue.text)
+                                            }
+                                            startActivity(Intent.createChooser(shareIntent, "Compartilhar texto"))
+                                        }
+                                    )
                                     HorizontalDivider()
                                     DropdownMenuItem(text = { Text("Desfazer") }, leadingIcon = {
                                         Icon(Icons.AutoMirrored.Filled.Undo, null)
