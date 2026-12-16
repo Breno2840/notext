@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
             if (tabs.size <= 1) return
             val index = tabs.indexOfFirst { it.id == id }
             if (index < 0) return
-            if (id == activeTabId && dirty) {
+            if (tabs[index].dirty) {
                 statusMessage = "Salve ou descarte as alterações antes de fechar esta aba."
                 return
             }
