@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
         var showSearch by remember { mutableStateOf(false) }
         var showGoToLine by remember { mutableStateOf(false) }
         var showMore by remember { mutableStateOf(false) }
+        var pendingDiscard by remember { mutableStateOf("") }
         var searchText by remember { mutableStateOf("") }
         var replaceText by remember { mutableStateOf("") }
         var lineInput by remember { mutableStateOf("") }
@@ -152,7 +153,7 @@ class MainActivity : ComponentActivity() {
                         },
                         actions = {
                             if (page == "editor") {
-                                IconButton(onClick = { openFile.launch(arrayOf("*/*")) }) {
+                                IconButton(onClick = { if (dirty) pendingDiscard = "open" else openFile.launch(arrayOf("*/*")) }) {
                                     Icon(Icons.Default.FolderOpen, contentDescription = "Abrir arquivo")
                                 }
                                 IconButton(onClick = {
@@ -170,7 +171,8 @@ class MainActivity : ComponentActivity() {
                                         Icon(Icons.Default.NoteAdd, null)
                                     }, onClick = {
                                         showMore = false
-                                        loadDocument("", null, "Sem título")
+                                        if (dirty) pendingDiscard = "new"
+                                        else loadDocument("", null, "Sem título")
                                     })
                                     DropdownMenuItem(text = { Text("Salvar como…") }, leadingIcon = {
                                         Icon(Icons.Default.SaveAs, null)
@@ -278,6 +280,22 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        if (pendingDiscard.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = { pendingDiscard = "" },
+                title = { Text("Descartar alterações?") },
+                text = { Text("Este documento tem alterações que ainda não foram salvas.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = pendingDiscard
+                        pendingDiscard = ""
+                        if (target == "open") openFile.launch(arrayOf("*/*"))
+                        else loadDocument("", null, "Sem título")
+                    }) { Text("Descartar") }
+                },
+                dismissButton = { TextButton(onClick = { pendingDiscard = "" }) { Text("Cancelar") } }
+            )
+        }
         if (showSearch) {
             AlertDialog(
                 onDismissRequest = { showSearch = false },
