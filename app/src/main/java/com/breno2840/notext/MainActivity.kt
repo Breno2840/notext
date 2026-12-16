@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -450,9 +451,9 @@ class MainActivity : ComponentActivity() {
                                     .onKeyEvent { event ->
                                         if (event.type != KeyEventType.KeyDown) {
                                             false
-                                        } else if (event.isCtrlPressed) {
+                                        } else if (event.nativeKeyEvent.isCtrlPressed) {
                                             when {
-                                                event.key == Key.Z && event.isShiftPressed -> { redo(); true }
+                                                event.key == Key.Z && event.nativeKeyEvent.isShiftPressed -> { redo(); true }
                                                 event.key == Key.Z -> { undo(); true }
                                                 event.key == Key.Y -> { redo(); true }
                                                 event.key == Key.S -> {
