@@ -1,23 +1,36 @@
 package com.breno2840.notext
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 
@@ -27,39 +40,93 @@ class MainActivity : ComponentActivity() {
         setContent { NotextApp() }
     }
 
+    private fun displayName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) return cursor.getString(index)
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "Arquivo"
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun NotextApp() {
-        var text by remember { mutableStateOf("") }
+        val prefs = remember { getSharedPreferences("notext_preferences", Context.MODE_PRIVATE) }
+        var editorValue by remember { mutableStateOf(TextFieldValue("")) }
         var fileName by remember { mutableStateOf("Sem título") }
         var currentUri by remember { mutableStateOf<Uri?>(null) }
         var dirty by remember { mutableStateOf(false) }
         var page by remember { mutableStateOf("editor") }
-        var themeName by remember { mutableStateOf("Verde") }
-        var useDynamic by remember { mutableStateOf(false) }
+        var themeName by remember { mutableStateOf(prefs.getString("theme", "Verde") ?: "Verde") }
+        var useDynamic by remember { mutableStateOf(prefs.getBoolean("dynamic_colors", false)) }
+        var showSearch by remember { mutableStateOf(false) }
+        var showGoToLine by remember { mutableStateOf(false) }
+        var showMore by remember { mutableStateOf(false) }
+        var searchText by remember { mutableStateOf("") }
+        var replaceText by remember { mutableStateOf("") }
+        var lineInput by remember { mutableStateOf("") }
+        var statusMessage by remember { mutableStateOf<String?>(null) }
+        val history = remember { mutableStateListOf(TextFieldValue("")) }
+        var historyIndex by remember { mutableIntStateOf(0) }
+
+        fun updateDocument(value: TextFieldValue) {
+            if (value.text == editorValue.text) {
+                editorValue = value
+                return
+            }
+            editorValue = value
+            while (history.lastIndex > historyIndex) history.removeAt(history.lastIndex)
+            history.add(value)
+            if (history.size > 101) history.removeAt(0)
+            historyIndex = history.lastIndex
+            dirty = true
+        }
+        fun loadDocument(value: String, uri: Uri?, name: String) {
+            editorValue = TextFieldValue(value)
+            currentUri = uri
+            fileName = name
+            dirty = false
+            history.clear()
+            history.add(editorValue)
+            historyIndex = 0
+        }
+        fun undo() {
+            if (historyIndex > 0) {
+                historyIndex--
+                editorValue = history[historyIndex]
+                dirty = true
+            }
+        }
+        fun redo() {
+            if (historyIndex < history.lastIndex) {
+                historyIndex++
+                editorValue = history[historyIndex]
+                dirty = true
+            }
+        }
+        fun saveTo(uri: Uri): Boolean = runCatching {
+            contentResolver.openOutputStream(uri, "wt")?.use {
+                it.write(TextFileCodec.encode(editorValue.text, "UTF-8"))
+            } ?: error("Não foi possível abrir o destino para gravação.")
+            currentUri = uri
+            fileName = displayName(uri)
+            dirty = false
+        }.onFailure { statusMessage = "Falha ao salvar: ${it.localizedMessage ?: "erro desconhecido"}" }.isSuccess
 
         val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) runCatching {
-                contentResolver.openInputStream(uri)?.use { input ->
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
                     val output = ByteArrayOutputStream()
                     input.copyTo(output)
-                    text = TextFileCodec.decode(output.toByteArray())
-                }
-                currentUri = uri
-                fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Arquivo"
-                dirty = false
-                page = "editor"
-            }
+                    output.toByteArray()
+                } ?: error("Não foi possível ler o arquivo.")
+                loadDocument(TextFileCodec.decode(bytes), uri, displayName(uri))
+            }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
         }
-        val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-            if (uri != null) runCatching {
-                contentResolver.openOutputStream(uri, "wt")?.use {
-                    it.write(TextFileCodec.encode(text, "UTF-8"))
-                }
-                currentUri = uri
-                fileName = uri.lastPathSegment?.substringAfterLast('/') ?: fileName
-                dirty = false
-            }
+        val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            if (uri != null) saveTo(uri)
         }
 
         NotextTheme(themeName, useDynamic) {
@@ -85,14 +152,49 @@ class MainActivity : ComponentActivity() {
                         },
                         actions = {
                             if (page == "editor") {
-                                IconButton(onClick = { if (dirty) pendingDiscard = "open" else openFile.launch(arrayOf("*/*")) }) {
-                                    Icon(Icons.Default.OpenInNew, contentDescription = "Abrir arquivo")
+                                IconButton(onClick = { openFile.launch(arrayOf("*/*")) }) {
+                                    Icon(Icons.Default.FolderOpen, contentDescription = "Abrir arquivo")
                                 }
-                                IconButton(onClick = { saveFile.launch("documento.txt") }) {
-                                    Icon(Icons.Default.Save, contentDescription = "Salvar como")
+                                IconButton(onClick = {
+                                    val uri = currentUri
+                                    if (uri == null) saveAs.launch(if (fileName == "Sem título") "documento.txt" else fileName)
+                                    else saveTo(uri)
+                                }) {
+                                    Icon(Icons.Default.Save, contentDescription = "Salvar")
                                 }
-                                IconButton(onClick = { page = "settings" }) {
-                                    Icon(Icons.Default.Settings, contentDescription = "Configurações")
+                                IconButton(onClick = { showMore = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "Mais opções")
+                                }
+                                DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                                    DropdownMenuItem(text = { Text("Novo documento") }, leadingIcon = {
+                                        Icon(Icons.Default.NoteAdd, null)
+                                    }, onClick = {
+                                        showMore = false
+                                        loadDocument("", null, "Sem título")
+                                    })
+                                    DropdownMenuItem(text = { Text("Salvar como…") }, leadingIcon = {
+                                        Icon(Icons.Default.SaveAs, null)
+                                    }, onClick = {
+                                        showMore = false
+                                        saveAs.launch(if (fileName == "Sem título") "documento.txt" else fileName)
+                                    })
+                                    HorizontalDivider()
+                                    DropdownMenuItem(text = { Text("Desfazer") }, leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Filled.Undo, null)
+                                    }, enabled = historyIndex > 0, onClick = { showMore = false; undo() })
+                                    DropdownMenuItem(text = { Text("Refazer") }, leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Filled.Redo, null)
+                                    }, enabled = historyIndex < history.lastIndex, onClick = { showMore = false; redo() })
+                                    DropdownMenuItem(text = { Text("Localizar e substituir") }, leadingIcon = {
+                                        Icon(Icons.Default.FindReplace, null)
+                                    }, onClick = { showMore = false; showSearch = true })
+                                    DropdownMenuItem(text = { Text("Ir para linha") }, leadingIcon = {
+                                        Icon(Icons.Default.FormatListNumbered, null)
+                                    }, onClick = { showMore = false; showGoToLine = true })
+                                    HorizontalDivider()
+                                    DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = {
+                                        Icon(Icons.Default.Settings, null)
+                                    }, onClick = { showMore = false; page = "settings" })
                                 }
                             }
                         }
@@ -103,9 +205,15 @@ class MainActivity : ComponentActivity() {
                     "settings" -> SettingsScreen(
                         modifier = Modifier.padding(padding),
                         selected = themeName,
-                        onTheme = { themeName = it },
+                        onTheme = {
+                            themeName = it
+                            prefs.edit().putString("theme", it).apply()
+                        },
                         dynamic = useDynamic,
-                        onDynamic = { useDynamic = it },
+                        onDynamic = {
+                            useDynamic = it
+                            prefs.edit().putBoolean("dynamic_colors", it).apply()
+                        },
                         onAbout = { page = "about" }
                     )
                     "about" -> AboutScreen(Modifier.padding(padding))
@@ -114,41 +222,128 @@ class MainActivity : ComponentActivity() {
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.InsertDriveFile, null,
-                                tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
                             Text(if (currentUri == null) "Novo documento" else "Arquivo aberto",
                                 style = MaterialTheme.typography.labelLarge)
                             Spacer(Modifier.weight(1f))
-                            Text("${text.length} caracteres", style = MaterialTheme.typography.labelSmall,
+                            Text("${editorValue.text.length} caracteres",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                        TextField(
-                            value = text,
-                            onValueChange = { text = it; dirty = true },
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            placeholder = { Text("Comece a escrever…") },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.background,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
-                                focusedIndicatorColor = MaterialTheme.colorScheme.background,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.background
-                            )
+                        BasicTextField(
+                            value = editorValue,
+                            onValueChange = ::updateDocument,
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
+                            decorationBox = { innerTextField ->
+                                Box {
+                                    if (editorValue.text.isEmpty()) {
+                                        Text("Comece a escrever…",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace))
+                                    }
+                                    innerTextField()
+                                }
+                            }
                         )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
+                        val line = editorValue.text.take(editorValue.selection.start.coerceAtMost(editorValue.text.length))
+                            .count { it == '\n' } + 1
+                        val column = editorValue.selection.start - (
+                            editorValue.text.lastIndexOf('\n', (editorValue.selection.start - 1).coerceAtLeast(0))
+                                .let { if (it < 0) 0 else it + 1 }
+                            ) + 1
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("UTF-8", style = MaterialTheme.typography.labelSmall)
+                                Spacer(Modifier.width(16.dp))
+                                Text("Ln $line, Col $column", style = MaterialTheme.typography.labelSmall)
                                 Spacer(Modifier.weight(1f))
-                                Text("Notext • Editor", style = MaterialTheme.typography.labelSmall,
+                                Text(if (dirty) "Não salvo" else "Salvo",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
             }
+        }
+
+        if (showSearch) {
+            AlertDialog(
+                onDismissRequest = { showSearch = false },
+                title = { Text("Localizar e substituir") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(searchText, { searchText = it }, label = { Text("Localizar") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(replaceText, { replaceText = it }, label = { Text("Substituir por") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (searchText.isNotEmpty()) {
+                            val start = editorValue.selection.end.coerceIn(0, editorValue.text.length)
+                            var found = editorValue.text.indexOf(searchText, start)
+                            if (found < 0) found = editorValue.text.indexOf(searchText)
+                            if (found >= 0) editorValue = editorValue.copy(selection = TextRange(found, found + searchText.length))
+                            else statusMessage = "Texto não encontrado."
+                        }
+                    }) { Text("Próximo") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            if (searchText.isNotEmpty()) {
+                                val updated = editorValue.text.replace(searchText, replaceText)
+                                if (updated != editorValue.text) updateDocument(TextFieldValue(updated))
+                            }
+                            showSearch = false
+                        }) { Text("Substituir tudo") }
+                        TextButton(onClick = { showSearch = false }) { Text("Fechar") }
+                    }
+                }
+            )
+        }
+        if (showGoToLine) {
+            AlertDialog(
+                onDismissRequest = { showGoToLine = false },
+                title = { Text("Ir para linha") },
+                text = {
+                    OutlinedTextField(lineInput, { lineInput = it.filter(Char::isDigit) },
+                        label = { Text("Número da linha") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val target = (lineInput.toIntOrNull() ?: 1).coerceAtLeast(1)
+                        var offset = 0
+                        repeat(target - 1) {
+                            val next = editorValue.text.indexOf('\n', offset)
+                            if (next >= 0) offset = next + 1
+                        }
+                        editorValue = editorValue.copy(selection = TextRange(offset.coerceAtMost(editorValue.text.length)))
+                        lineInput = ""
+                        showGoToLine = false
+                    }) { Text("Ir") }
+                },
+                dismissButton = { TextButton(onClick = { showGoToLine = false }) { Text("Cancelar") } }
+            )
+        }
+        statusMessage?.let { message ->
+            AlertDialog(onDismissRequest = { statusMessage = null }, confirmButton = {
+                TextButton(onClick = { statusMessage = null }) { Text("OK") }
+            }, text = { Text(message) })
         }
     }
 }
