@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
         var useDynamic by remember { mutableStateOf(prefs.getBoolean("dynamic_colors", false)) }
         var editorFontSize by remember { mutableFloatStateOf(prefs.getFloat("editor_font_size", 16f).coerceIn(12f, 24f)) }
         var showLineNumbers by remember { mutableStateOf(prefs.getBoolean("show_line_numbers", true)) }
+        var wrapLines by remember { mutableStateOf(prefs.getBoolean("wrap_lines", true)) }
         var showKeyboardToolbar by remember { mutableStateOf(prefs.getBoolean("show_keyboard_toolbar", true)) }
         var smartIndentEnabled by remember { mutableStateOf(prefs.getBoolean("smart_indent", true)) }
         var autoPairEnabled by remember { mutableStateOf(prefs.getBoolean("auto_pair", true)) }
@@ -351,6 +352,7 @@ class MainActivity : ComponentActivity() {
                                 Text(if (page == "editor") fileName + if (dirty) " •" else "" else when (page) {
                                     "settings" -> "Configurações"
                                     "about" -> "Sobre o Notext"
+                                    "licenses" -> "Licenças de terceiros"
                                     else -> "Notext"
                                 })
                                 if (page == "editor") Text("Editor de texto",
@@ -359,7 +361,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         navigationIcon = {
-                            if (page == "settings" || page == "about") IconButton(onClick = { page = previousPage }) {
+                            if (page == "settings" || page == "about" || page == "licenses") IconButton(onClick = { page = previousPage }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                             }
                         },
@@ -474,6 +476,11 @@ class MainActivity : ComponentActivity() {
                             showLineNumbers = it
                             prefs.edit().putBoolean("show_line_numbers", it).apply()
                         },
+                        wrapLines = wrapLines,
+                        onWrapLines = {
+                            wrapLines = it
+                            prefs.edit().putBoolean("wrap_lines", it).apply()
+                        },
                         showKeyboardToolbar = showKeyboardToolbar,
                         onShowKeyboardToolbar = {
                             showKeyboardToolbar = it
@@ -491,7 +498,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onAbout = { previousPage = page; page = "about" }
                     )
-                    "about" -> AboutScreen(Modifier.padding(padding))
+                    "about" -> AboutScreen(Modifier.padding(padding), onLicenses = { previousPage = page; page = "licenses" })
+                    "licenses" -> LicensesScreen(Modifier.padding(padding))
                     else -> Column(Modifier.fillMaxSize().padding(padding)) {
                         val highlightedValue = remember(editorValue, fileName, editorColors) {
                             SyntaxHighlighter.highlight(editorValue, fileName, editorColors)
@@ -569,6 +577,7 @@ class MainActivity : ComponentActivity() {
                                     updateDocument(value)
                                 },
                                 modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .then(if (wrapLines) Modifier else Modifier.horizontalScroll(rememberScrollState()))
                                     .onKeyEvent { event ->
                                         if (event.type == KeyEventType.KeyDown && event.key == Key.Tab) {
                                             val start = editorValue.selection.min
