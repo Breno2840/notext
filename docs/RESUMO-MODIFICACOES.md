@@ -104,3 +104,15 @@ Não afirmar que algo foi testado sem executar a validação correspondente. Con
 - Ao tocar em um arquivo, seu conteúdo é aberto em uma nova aba, mantendo detecção de codificação e documentos recentes.
 - Não foi solicitada a permissão ampla `MANAGE_EXTERNAL_STORAGE`; o acesso fica limitado ao diretório autorizado pelo usuário.
 - **Validação:** commit enviado para `main`. Build e teste no dispositivo ainda precisam ser confirmados pelo GitHub Actions; testar especialmente provedores de documentos e navegação entre pastas.
+
+
+## 19/12/2026 — Navegador local com acesso amplo ao armazenamento
+- **Arquivos modificados:** `app/src/main/AndroidManifest.xml`, `app/src/main/java/com/breno2840/notext/MainActivity.kt`.
+- O explorador integrado deixa de depender de uma pasta SAF escolhida e passa a iniciar na raiz do armazenamento compartilhado.
+- Android 11 (API 30) ou superior: declara e solicita `MANAGE_EXTERNAL_STORAGE` pela tela especial de acesso a todos os arquivos do próprio aplicativo.
+- Android 7 a Android 10: solicita permissões tradicionais de leitura e escrita; a disponibilidade real continua sujeita ao modelo de armazenamento de cada versão.
+- A listagem é feita localmente por caminhos de arquivos. O app permite entrar em pastas, voltar, atualizar, abrir documentos, reabrir recentes e salvar alterações no mesmo arquivo.
+- As pastas `Android/data` e `Android/obb` são ocultadas na listagem. O sistema Android pode impor outras restrições adicionais a diretórios protegidos.
+- O fluxo SAF continua disponível para abrir/salvar documentos por provedores externos, quando aplicável.
+- **Privacidade:** a permissão é usada para a navegação local; não foi adicionado envio de arquivos ou conteúdo a servidores. A natureza offline não dispensa a política da Google Play sobre acesso amplo.
+- **Validação:** implementação enviada para `main`; build e teste em aparelho ainda aguardando confirmação do GitHub Actions. Testar especialmente permissões em diferentes versões, abrir, editar, salvar e reabrir recentes.
