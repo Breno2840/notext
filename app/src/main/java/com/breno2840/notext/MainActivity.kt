@@ -569,7 +569,6 @@ class MainActivity : ComponentActivity() {
                     )
                     "files" -> FileBrowserScreen(
                         modifier = Modifier.padding(padding),
-                        folderTitle = folderTitle,
                         entries = folderEntries,
                         error = folderError,
                         canGoBack = folderStack.size > 1,
@@ -581,9 +580,7 @@ class MainActivity : ComponentActivity() {
                                 loadFolder(folderStack.last())
                             }
                         },
-                        onEntry = { openBrowserEntry(it) },
-                        onChangeFolder = { showFileBrowser() },
-                        onRefresh = { folderStack.lastOrNull()?.let { loadFolder(it) } }
+                        onEntry = { openBrowserEntry(it) }
                     )
                     "settings" -> SettingsScreen(
                         modifier = Modifier.padding(padding),
@@ -1012,99 +1009,151 @@ private fun HomeScreen(
 @Composable
 private fun FileBrowserScreen(
     modifier: Modifier = Modifier,
-    folderTitle: String,
     entries: List<BrowserEntry>,
     error: String?,
     canGoBack: Boolean,
     hasStorageAccess: Boolean,
     onRequestAccess: () -> Unit,
     onBack: () -> Unit,
-    onEntry: (BrowserEntry) -> Unit,
-    onChangeFolder: () -> Unit,
-    onRefresh: () -> Unit
+    onEntry: (BrowserEntry) -> Unit
 ) {
     Column(
-        modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(folderTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                Text("Pastas e documentos", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "Atualizar") }
-            IconButton(onClick = onChangeFolder) { Icon(Icons.Default.FolderOpen, contentDescription = "Atualizar acesso") }
-        }
         if (!hasStorageAccess) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 28.dp),
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.FolderOff, contentDescription = null, modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    Icons.Default.FolderOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text("Acesso ao armazenamento", style = MaterialTheme.typography.titleMedium)
-                Text("Permita que o Notext gerencie os arquivos para navegar pelo armazenamento interno. O acesso é local: seus documentos não são enviados a servidores.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Permita que o Notext gerencie os arquivos para navegar pelo armazenamento interno. O acesso é local: seus documentos não são enviados a servidores.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(onClick = onRequestAccess) { Text("Conceder acesso") }
             }
-        }
-        if (canGoBack && hasStorageAccess) TextButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text("Pasta anterior")
-        }
-        when {
-            !hasStorageAccess -> Unit
-            error != null -> Text(error, color = MaterialTheme.colorScheme.error)
-            entries.isEmpty() -> Column(
-                Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(42.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Esta pasta está vazia", style = MaterialTheme.typography.titleMedium)
-                Text("Escolha outra pasta ou adicione documentos a este local.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            if (canGoBack) {
+                TextButton(
+                    onClick = onBack,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Pasta anterior")
+                }
             }
-            else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                entries.forEach { entry ->
-                    Surface(
-                        onClick = { onEntry(entry) },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                if (entry.directory) Icons.Default.Folder else Icons.Default.Description,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(12.dp))
+
+            if (error != null) {
+                Text(error, color = MaterialTheme.colorScheme.error)
+            } else if (entries.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(44.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text("Esta pasta está vazia", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Os arquivos adicionados aqui aparecerão neste local.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Text(
+                    "${entries.size} itens",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                )
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    entries.forEachIndexed { index, entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onEntry(entry) }
+                                .padding(horizontal = 4.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (entry.directory) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        if (entry.directory) Icons.Default.Folder
+                                        else Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = if (entry.directory) MaterialTheme.colorScheme.onSecondaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(entry.name, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    if (entry.directory) "Pasta" else if (entry.size > 0) "${entry.size / 1024} KB" else "Documento",
+                                    entry.name,
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    if (entry.directory) "Pasta"
+                                    else if (entry.size > 0) "${entry.size / 1024} KB" else "Documento",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Icon(
-                                if (entry.directory) Icons.Default.ChevronRight else Icons.Default.OpenInNew,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (entry.directory) {
+                                Icon(
+                                    Icons.Default.ChevronRight,
+                                    contentDescription = "Abrir pasta",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        if (index < entries.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 62.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                             )
                         }
                     }
                 }
             }
+            Text(
+                "Android/data e Android/obb permanecem protegidas pelo sistema.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
-        Text(
-            "Navegação local. Android/data e Android/obb permanecem protegidas pelo sistema.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
