@@ -82,3 +82,14 @@ Não afirmar que algo foi testado sem executar a validação correspondente. Con
 - Quando desativada, o campo do editor recebe rolagem horizontal para permitir visualizar linhas longas sem inserir quebras no conteúdo salvo.
 - Preservados os fluxos de edição, salvamento, codificação, abas, numeração de linhas e assistência de edição.
 - **Validação:** alterações enviadas à branch `main`; compilação e testes ainda aguardando a execução do GitHub Actions. O comportamento de rolagem horizontal também precisa de confirmação prática no dispositivo.
+
+
+## 19/12/2026 — Salvamento automático configurável
+- **Arquivos modificados:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`, `app/src/main/java/com/breno2840/notext/NotextTheme.kt`.
+- Adicionada a opção **Salvar automaticamente ao digitar**, desativada por padrão e persistida nas configurações.
+- Quando ativada, o Notext aguarda 1,2 segundo sem novas alterações e grava no mesmo URI do documento aberto, sem gerar arquivos extras.
+- Ao enviar o app para segundo plano, tenta gravar o documento ativo quando ele já possui um destino autorizado.
+- Ao voltar para o início ou criar outra aba, tenta salvar automaticamente o documento alterado quando há um destino definido. Documentos sem destino continuam protegidos pelo aviso existente, sem criar arquivos aleatórios.
+- Se a gravação falhar, o estado de alteração não é limpo e a mensagem de erro permanece disponível.
+- Preservados o formato/codificação escolhidos e o fluxo de salvar como.
+- **Validação:** implementação enviada para a branch `main`; build e teste em dispositivo aguardando GitHub Actions.
