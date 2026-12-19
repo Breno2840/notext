@@ -57,8 +57,11 @@ Em cada nova etapa, acrescentar neste arquivo:
 Não afirmar que algo foi testado sem executar a validação correspondente. Continuar trabalhando na branch `main`, sem criar outra branch, salvo pedido explícito do usuário.
 
 
-## 19/12/2026 — Primeira geração do APK
-- Solicitada a primeira compilação de validação do aplicativo pela GitHub Actions.
-- Workflow utilizado: `.github/workflows/android.yml` (job `build`, etapa `gradle assembleDebug`).
-- Objetivo: gerar APK de depuração para instalação e teste manual das funções.
-- Resultado da compilação: aguardando execução do workflow; registrar o status e o artefato após a conclusão.
+## 19/12/2026 — Primeira geração do APK e publicação do artefato
+- A primeira execução compilou o projeto, mas não publicou o APK como artefato baixável.
+- **Arquivo modificado:** `.github/workflows/android.yml`.
+- Adicionada a etapa `Upload debug APK`, usando `actions/upload-artifact@v4`.
+- Nome do artefato: `notext-debug-apk`; caminho publicado: `app/build/outputs/apk/debug/*.apk`; retenção: 7 dias.
+- A etapa falha explicitamente se nenhum APK for encontrado (`if-no-files-found: error`).
+- A alteração foi commitada na branch `main`; esse commit dispara uma nova execução para gerar e publicar o APK.
+- **Validação do novo fluxo:** aguardando a execução; ainda não há artefato confirmado para download.
