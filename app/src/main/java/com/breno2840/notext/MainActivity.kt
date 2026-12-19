@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -399,6 +400,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         fun showFileBrowser() {
+            previousPage = page
             hasStorageAccess = checkStorageAccess()
             page = "files"
             if (hasStorageAccess) {
@@ -452,6 +454,20 @@ class MainActivity : ComponentActivity() {
             }
             lifecycle.addObserver(observer)
             onDispose { lifecycle.removeObserver(observer) }
+        }
+
+        BackHandler(enabled = page == "files" || page == "settings" || page == "about" || page == "licenses") {
+            when (page) {
+                "files" -> {
+                    if (folderStack.size > 1) {
+                        folderStack = folderStack.dropLast(1)
+                        loadFolder(folderStack.last())
+                    } else {
+                        page = previousPage
+                    }
+                }
+                else -> page = previousPage
+            }
         }
 
         NotextTheme(themeName, useDynamic) {
