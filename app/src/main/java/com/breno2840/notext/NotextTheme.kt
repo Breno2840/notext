@@ -52,6 +52,8 @@ fun SettingsScreen(
     onShowLineNumbers: (Boolean) -> Unit,
     wrapLines: Boolean = true,
     onWrapLines: (Boolean) -> Unit = {},
+    autoSaveWhileTyping: Boolean = false,
+    onAutoSaveWhileTyping: (Boolean) -> Unit = {},
     showKeyboardToolbar: Boolean = true,
     onShowKeyboardToolbar: (Boolean) -> Unit = {},
     smartIndent: Boolean = true,
@@ -118,6 +120,13 @@ fun SettingsScreen(
                 Text("Ajustar linhas longas à largura da tela", style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = wrapLines, onCheckedChange = onWrapLines)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Salvar automaticamente ao digitar", style = MaterialTheme.typography.titleMedium)
+                Text("Salvar após uma pausa, no mesmo arquivo aberto. Não cria cópias.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = autoSaveWhileTyping, onCheckedChange = onAutoSaveWhileTyping)
         }
         HorizontalDivider()
         Text("Assistência de edição", style = MaterialTheme.typography.titleLarge)
