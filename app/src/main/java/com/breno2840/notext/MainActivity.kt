@@ -1,6 +1,7 @@
 package com.breno2840.notext
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Environment
@@ -53,6 +54,23 @@ import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+
+private const val MAX_TEXT_FILE_BYTES = 10L * 1024L * 1024L
+
+private fun isLikelyBinaryFile(bytes: ByteArray): Boolean {
+    if (bytes.isEmpty()) return false
+    val hasUtf16Bom = bytes.size >= 2 &&
+        ((bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
+         (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))
+    if (hasUtf16Bom) return false
+    val sampleSize = minOf(bytes.size, 8192)
+    var suspicious = 0
+    for (index in 0 until sampleSize) {
+        val value = bytes[index].toInt() and 0xFF
+        if (value == 0 || (value < 0x20 && value != 0x09 && value != 0x0A && value != 0x0C && value != 0x0D)) suspicious++
+    }
+    return suspicious > maxOf(1, sampleSize / 100)
+}
 
 private data class RecentDocument(val uri: String, val name: String)
 private data class BrowserEntry(val uri: Uri, val name: String, val directory: Boolean, val size: Long)
@@ -130,6 +148,7 @@ class MainActivity : ComponentActivity() {
         var showEncodingDialog by remember { mutableStateOf(false) }
         var showMore by remember { mutableStateOf(false) }
         var pendingDiscard by remember { mutableStateOf("") }
+        var showExitConfirmation by remember { mutableStateOf(false) }
         var searchText by remember { mutableStateOf("") }
         var replaceText by remember { mutableStateOf("") }
         var lineInput by remember { mutableStateOf("") }
@@ -257,15 +276,26 @@ class MainActivity : ComponentActivity() {
         fun openRecent(item: RecentDocument) {
             runCatching {
                 val uri = Uri.parse(item.uri)
-                val bytes = if (uri.scheme == "file") {
-                    FileInputStream(File(uri.path.orEmpty())).use { it.readBytes() }
+                val file = if (uri.scheme == "file") File(uri.path.orEmpty()) else null
+                if (file != null && file.length() > MAX_TEXT_FILE_BYTES) error("Arquivo muito grande. O limite para edição é 10 MB.")
+                val bytes = if (file != null) {
+                    FileInputStream(file).use { it.readBytes() }
                 } else {
                     contentResolver.openInputStream(uri)?.use { input ->
                         val output = ByteArrayOutputStream()
-                        input.copyTo(output)
+                        val buffer = ByteArray(8192)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > MAX_TEXT_FILE_BYTES) error("Arquivo muito grande. O limite para edição é 10 MB.")
+                            output.write(buffer, 0, count)
+                        }
                         output.toByteArray()
                     } ?: error("Não foi possível ler este arquivo.")
                 }
+                if (isLikelyBinaryFile(bytes)) error("Este arquivo parece ser binário e não pode ser aberto no editor de texto.")
                 openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri), TextFileCodec.detectCharset(bytes))
                 addRecent(uri, displayName(uri))
                 page = "editor"
@@ -418,7 +448,9 @@ class MainActivity : ComponentActivity() {
                 loadFolder(entry.uri)
             } else runCatching {
                 val file = File(entry.uri.path.orEmpty())
+                if (file.length() > MAX_TEXT_FILE_BYTES) error("Arquivo muito grande. O limite para edição é 10 MB.")
                 val bytes = FileInputStream(file).use { it.readBytes() }
+                if (isLikelyBinaryFile(bytes)) error("Este arquivo parece ser binário e não pode ser aberto no editor de texto.")
                 openInNewTab(TextFileCodec.decode(bytes), entry.uri, entry.name, TextFileCodec.detectCharset(bytes))
                 addRecent(entry.uri, entry.name)
                 page = "editor"
@@ -428,9 +460,18 @@ class MainActivity : ComponentActivity() {
             if (uri != null) runCatching {
                 val bytes = contentResolver.openInputStream(uri)?.use { input ->
                     val output = ByteArrayOutputStream()
-                    input.copyTo(output)
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_TEXT_FILE_BYTES) error("Arquivo muito grande. O limite para edição é 10 MB.")
+                        output.write(buffer, 0, count)
+                    }
                     output.toByteArray()
                 } ?: error("Não foi possível ler o arquivo.")
+                if (isLikelyBinaryFile(bytes)) error("Este arquivo parece ser binário e não pode ser aberto no editor de texto.")
                 runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
                 openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri), TextFileCodec.detectCharset(bytes))
                 addRecent(uri, displayName(uri))
@@ -454,6 +495,10 @@ class MainActivity : ComponentActivity() {
             }
             lifecycle.addObserver(observer)
             onDispose { lifecycle.removeObserver(observer) }
+        }
+
+        BackHandler(enabled = page == "home") {
+            showExitConfirmation = true
         }
 
         BackHandler(enabled = page == "files" || page == "settings" || page == "about" || page == "licenses") {
@@ -816,6 +861,22 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        if (showExitConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showExitConfirmation = false },
+                title = { Text("Sair do Notext?") },
+                text = { Text("Tem certeza de que deseja fechar o aplicativo?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showExitConfirmation = false
+                        (context as? Activity)?.finish()
+                    }) { Text("Sair") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExitConfirmation = false }) { Text("Continuar usando") }
+                }
+            )
+        }
         if (pendingDiscard.isNotEmpty()) {
             AlertDialog(
                 onDismissRequest = { pendingDiscard = "" },
