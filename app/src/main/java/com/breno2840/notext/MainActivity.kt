@@ -41,6 +41,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 private data class RecentDocument(val uri: String, val name: String)
 
@@ -97,6 +100,7 @@ class MainActivity : ComponentActivity() {
         var editorFontSize by remember { mutableFloatStateOf(prefs.getFloat("editor_font_size", 16f).coerceIn(12f, 24f)) }
         var showLineNumbers by remember { mutableStateOf(prefs.getBoolean("show_line_numbers", true)) }
         var wrapLines by remember { mutableStateOf(prefs.getBoolean("wrap_lines", true)) }
+        var autoSaveWhileTyping by remember { mutableStateOf(prefs.getBoolean("auto_save_typing", false)) }
         var showKeyboardToolbar by remember { mutableStateOf(prefs.getBoolean("show_keyboard_toolbar", true)) }
         var smartIndentEnabled by remember { mutableStateOf(prefs.getBoolean("smart_indent", true)) }
         var autoPairEnabled by remember { mutableStateOf(prefs.getBoolean("auto_pair", true)) }
@@ -342,6 +346,21 @@ class MainActivity : ComponentActivity() {
             if (uri != null) saveTo(uri)
         }
 
+        LaunchedEffect(editorValue.text, currentUri, dirty, autoSaveWhileTyping, page) {
+            if (autoSaveWhileTyping && page == "editor" && dirty && currentUri != null) {
+                delay(1200)
+                currentUri?.let { uri -> saveTo(uri) }
+            }
+        }
+
+        DisposableEffect(Unit) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP && dirty) currentUri?.let { uri -> saveTo(uri) }
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
+
         NotextTheme(themeName, useDynamic) {
             val editorColors = MaterialTheme.colorScheme
             Scaffold(
@@ -385,13 +404,14 @@ class MainActivity : ComponentActivity() {
                                         Icon(Icons.Default.Home, null)
                                     }, onClick = {
                                         showMore = false
-                                        if (dirty) pendingDiscard = "home" else page = "home"
+                                        if (dirty && currentUri != null) { saveTo(currentUri!!); page = "home" } else if (dirty) pendingDiscard = "home" else page = "home"
                                     })
                                     DropdownMenuItem(text = { Text("Novo documento") }, leadingIcon = {
                                         Icon(Icons.Default.NoteAdd, null)
                                     }, onClick = {
                                         showMore = false
-                                        if (dirty) pendingDiscard = "new"
+                                        if (dirty && currentUri != null) { saveTo(currentUri!!); createTab() }
+                                        else if (dirty) pendingDiscard = "new"
                                         else createTab()
                                     })
                                     DropdownMenuItem(text = { Text("Salvar como…") }, leadingIcon = {
@@ -480,6 +500,11 @@ class MainActivity : ComponentActivity() {
                         onWrapLines = {
                             wrapLines = it
                             prefs.edit().putBoolean("wrap_lines", it).apply()
+                        },
+                        autoSaveWhileTyping = autoSaveWhileTyping,
+                        onAutoSaveWhileTyping = {
+                            autoSaveWhileTyping = it
+                            prefs.edit().putBoolean("auto_save_typing", it).apply()
                         },
                         showKeyboardToolbar = showKeyboardToolbar,
                         onShowKeyboardToolbar = {
