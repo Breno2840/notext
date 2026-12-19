@@ -71,3 +71,14 @@ Não afirmar que algo foi testado sem executar a validação correspondente. Con
 - Reduzido `retention-days` do APK de depuração de 7 para **1 dia**.
 - O artefato continua sendo publicado como `notext-debug-apk` após a compilação.
 - Branch mantida: `main`.
+
+
+## 19/12/2026 — Licenças de terceiros e quebra automática de linha
+- **Arquivos modificados:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`, `app/src/main/java/com/breno2840/notext/NotextTheme.kt`.
+- Adicionada à tela Sobre uma entrada dedicada para **Licenças de terceiros**.
+- Criada a tela de licenças com a relação das principais dependências identificadas no Gradle: Kotlin Standard Library, Jetpack Compose UI, Material 3, Material Icons Extended, AndroidX Activity Compose e AndroidX Lifecycle Runtime KTX.
+- Incluído o texto integral da Apache License 2.0, usada pelas dependências listadas. A tela esclarece que esses avisos não definem a licença do código original do Notext.
+- Adicionada a preferência **Quebra automática de linha** nas configurações do editor. A opção fica ativada por padrão e sua escolha é persistida em SharedPreferences.
+- Quando desativada, o campo do editor recebe rolagem horizontal para permitir visualizar linhas longas sem inserir quebras no conteúdo salvo.
+- Preservados os fluxos de edição, salvamento, codificação, abas, numeração de linhas e assistência de edição.
+- **Validação:** alterações enviadas à branch `main`; compilação e testes ainda aguardando a execução do GitHub Actions. O comportamento de rolagem horizontal também precisa de confirmação prática no dispositivo.
