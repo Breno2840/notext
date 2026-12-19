@@ -4,6 +4,7 @@
 - O explorador e os fluxos de abertura passaram a rejeitar arquivos com sinais de conteúdo binário, em vez de tentar interpretá-los como texto.
 - Adicionado limite de 10 MB para abertura de arquivos, com leitura limitada também no fluxo SAF para evitar carregar arquivos grandes indefinidamente.
 - **Preservado:** abertura de arquivos de texto, navegação de pastas, abas e edição.
+- A confirmação encerra a própria `MainActivity` somente após o usuário tocar em “Sair”; “Continuar usando” apenas fecha o diálogo.
 - **Validação:** alterações enviadas para `main`; build do GitHub Actions e teste no aparelho ainda precisam ser confirmados.
 
 ## 19/12/2026 — Correção do botão Voltar do Android no explorador
