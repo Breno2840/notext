@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -46,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
 private data class RecentDocument(val uri: String, val name: String)
+private data class BrowserEntry(val uri: Uri, val name: String, val directory: Boolean, val size: Long)
 
 private data class EditorTab(
     val id: Int,
@@ -101,6 +103,11 @@ class MainActivity : ComponentActivity() {
         var showLineNumbers by remember { mutableStateOf(prefs.getBoolean("show_line_numbers", true)) }
         var wrapLines by remember { mutableStateOf(prefs.getBoolean("wrap_lines", true)) }
         var autoSaveWhileTyping by remember { mutableStateOf(prefs.getBoolean("auto_save_typing", false)) }
+        var treeUri by remember { mutableStateOf(prefs.getString("browser_tree_uri", null)?.let(Uri::parse)) }
+        var folderStack by remember { mutableStateOf<List<Uri>>(emptyList()) }
+        var folderEntries by remember { mutableStateOf<List<BrowserEntry>>(emptyList()) }
+        var folderTitle by remember { mutableStateOf("Arquivos") }
+        var folderError by remember { mutableStateOf<String?>(null) }
         var showKeyboardToolbar by remember { mutableStateOf(prefs.getBoolean("show_keyboard_toolbar", true)) }
         var smartIndentEnabled by remember { mutableStateOf(prefs.getBoolean("smart_indent", true)) }
         var autoPairEnabled by remember { mutableStateOf(prefs.getBoolean("auto_pair", true)) }
@@ -329,6 +336,88 @@ class MainActivity : ComponentActivity() {
             persistActiveTab()
         }.onFailure { statusMessage = "Falha ao salvar: ${it.localizedMessage ?: "erro desconhecido"}" }.isSuccess
 
+        fun loadFolder(folder: Uri) {
+            runCatching {
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                    folder, DocumentsContract.getDocumentId(folder)
+                )
+                val rows = mutableListOf<BrowserEntry>()
+                contentResolver.query(
+                    children,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        DocumentsContract.Document.COLUMN_SIZE
+                    ),
+                    null, null, null
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getString(idCol)
+                        val name = cursor.getString(nameCol) ?: "Sem nome"
+                        val isDir = cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR
+                        rows += BrowserEntry(
+                            DocumentsContract.buildDocumentUriUsingTree(folder, id),
+                            name, isDir,
+                            if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
+                        )
+                    }
+                }
+                folderEntries = rows.sortedWith(compareByDescending<BrowserEntry> { it.directory }.thenBy { it.name.lowercase() })
+                contentResolver.query(
+                    folder, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null
+                )?.use { if (it.moveToFirst()) folderTitle = it.getString(0) ?: "Arquivos" }
+                folderError = null
+            }.onFailure {
+                folderEntries = emptyList()
+                folderError = "Não foi possível acessar esta pasta. Escolha outra pasta para continuar."
+            }
+        }
+        fun showFileBrowser() {
+            val savedTree = treeUri
+            if (savedTree == null) chooseFolder.launch(null)
+            else {
+                val root = DocumentsContract.buildDocumentUriUsingTree(
+                    savedTree, DocumentsContract.getTreeDocumentId(savedTree)
+                )
+                folderStack = listOf(root)
+                loadFolder(root)
+                page = "files"
+            }
+        }
+        val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                treeUri = uri
+                prefs.edit().putString("browser_tree_uri", uri.toString()).apply()
+                val root = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+                folderStack = listOf(root)
+                loadFolder(root)
+                page = "files"
+            }.onFailure { folderError = "Não foi possível autorizar esta pasta." }
+        }
+        fun openBrowserEntry(entry: BrowserEntry) {
+            if (entry.directory) {
+                folderStack = folderStack + entry.uri
+                loadFolder(entry.uri)
+            } else runCatching {
+                val bytes = contentResolver.openInputStream(entry.uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    input.copyTo(output)
+                    output.toByteArray()
+                } ?: error("Não foi possível ler este arquivo.")
+                openInNewTab(TextFileCodec.decode(bytes), entry.uri, entry.name, TextFileCodec.detectCharset(bytes))
+                addRecent(entry.uri, entry.name)
+                page = "editor"
+            }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
+        }
+
         val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) runCatching {
                 val bytes = contentResolver.openInputStream(uri)?.use { input ->
@@ -372,6 +461,7 @@ class MainActivity : ComponentActivity() {
                                     "settings" -> "Configurações"
                                     "about" -> "Sobre o Notext"
                                     "licenses" -> "Licenças de terceiros"
+                                    "files" -> folderTitle
                                     else -> "Notext"
                                 })
                                 if (page == "editor") Text("Editor de texto",
@@ -380,13 +470,13 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         navigationIcon = {
-                            if (page == "settings" || page == "about" || page == "licenses") IconButton(onClick = { page = previousPage }) {
+                            if (page == "settings" || page == "about" || page == "licenses" || page == "files") IconButton(onClick = { page = previousPage }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                             }
                         },
                         actions = {
                             if (page == "editor") {
-                                IconButton(onClick = { if (dirty) pendingDiscard = "open" else openFile.launch(arrayOf("*/*")) }) {
+                                IconButton(onClick = { if (dirty) pendingDiscard = "open" else showFileBrowser() }) {
                                     Icon(Icons.Default.FolderOpen, contentDescription = "Abrir arquivo")
                                 }
                                 IconButton(onClick = {
@@ -467,12 +557,28 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.padding(padding),
                         recentDocuments = recentDocuments,
                         onCreate = { createTab(); page = "editor" },
-                        onOpen = { if (dirty) pendingDiscard = "open" else openFile.launch(arrayOf("*/*")) },
+                        onOpen = { if (dirty) pendingDiscard = "open" else showFileBrowser() },
                         onRecent = { openRecent(it) },
                         onRemoveRecent = { item ->
                             recentDocuments = recentDocuments.filterNot { it.uri == item.uri }
                             persistRecentDocuments()
                         }
+                    )
+                    "files" -> FileBrowserScreen(
+                        modifier = Modifier.padding(padding),
+                        folderTitle = folderTitle,
+                        entries = folderEntries,
+                        error = folderError,
+                        canGoBack = folderStack.size > 1,
+                        onBack = {
+                            if (folderStack.size > 1) {
+                                folderStack = folderStack.dropLast(1)
+                                loadFolder(folderStack.last())
+                            }
+                        },
+                        onEntry = { openBrowserEntry(it) },
+                        onChangeFolder = { chooseFolder.launch(treeUri) },
+                        onRefresh = { folderStack.lastOrNull()?.let { loadFolder(it) } }
                     )
                     "settings" -> SettingsScreen(
                         modifier = Modifier.padding(padding),
@@ -701,7 +807,7 @@ class MainActivity : ComponentActivity() {
                         val target = pendingDiscard
                         pendingDiscard = ""
                         when (target) {
-                            "open" -> openFile.launch(arrayOf("*/*"))
+                            "open" -> showFileBrowser()
                             "home" -> page = "home"
                             else -> { createTab(); page = "editor" }
                         }
@@ -894,5 +1000,91 @@ private fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+ 
+@Composable
+private fun FileBrowserScreen(
+    modifier: Modifier = Modifier,
+    folderTitle: String,
+    entries: List<BrowserEntry>,
+    error: String?,
+    canGoBack: Boolean,
+    onBack: () -> Unit,
+    onEntry: (BrowserEntry) -> Unit,
+    onChangeFolder: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(folderTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                Text("Pastas e documentos", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "Atualizar") }
+            IconButton(onClick = onChangeFolder) { Icon(Icons.Default.FolderOpen, contentDescription = "Trocar pasta") }
+        }
+        if (canGoBack) TextButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Pasta anterior")
+        }
+        when {
+            error != null -> Text(error, color = MaterialTheme.colorScheme.error)
+            entries.isEmpty() -> Column(
+                Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(42.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Esta pasta está vazia", style = MaterialTheme.typography.titleMedium)
+                Text("Escolha outra pasta ou adicione documentos a este local.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                entries.forEach { entry ->
+                    Surface(
+                        onClick = { onEntry(entry) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                if (entry.directory) Icons.Default.Folder else Icons.Default.Description,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.name, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    if (entry.directory) "Pasta" else if (entry.size > 0) "${entry.size / 1024} KB" else "Documento",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                if (entry.directory) Icons.Default.ChevronRight else Icons.Default.OpenInNew,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "O Notext acessa somente a pasta autorizada. Você pode trocar a pasta quando quiser.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
