@@ -1,3 +1,11 @@
+## 19/12/2026 — Confirmação de saída e proteção contra arquivos incompatíveis
+- **Arquivo modificado:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`.
+- Na tela inicial, o botão Voltar do Android agora abre uma confirmação de saída com as opções “Sair” e “Continuar usando”.
+- O explorador e os fluxos de abertura passaram a rejeitar arquivos com sinais de conteúdo binário, em vez de tentar interpretá-los como texto.
+- Adicionado limite de 10 MB para abertura de arquivos, com leitura limitada também no fluxo SAF para evitar carregar arquivos grandes indefinidamente.
+- **Preservado:** abertura de arquivos de texto, navegação de pastas, abas e edição.
+- **Validação:** alterações enviadas para `main`; build do GitHub Actions e teste no aparelho ainda precisam ser confirmados.
+
 ## 19/12/2026 — Correção do botão Voltar do Android no explorador
 - **Arquivo modificado:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`.
 - Adicionado tratamento do botão Voltar do sistema com `BackHandler` nas telas do explorador, configurações, sobre e licenças.
