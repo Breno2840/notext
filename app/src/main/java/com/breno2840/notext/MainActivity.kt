@@ -421,22 +421,6 @@ class MainActivity : ComponentActivity() {
                 page = "editor"
             }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
         }
-        fun openBrowserEntry(entry: BrowserEntry) {
-            if (entry.directory) {
-                folderStack = folderStack + entry.uri
-                loadFolder(entry.uri)
-            } else runCatching {
-                val bytes = contentResolver.openInputStream(entry.uri)?.use { input ->
-                    val output = ByteArrayOutputStream()
-                    input.copyTo(output)
-                    output.toByteArray()
-                } ?: error("Não foi possível ler este arquivo.")
-                openInNewTab(TextFileCodec.decode(bytes), entry.uri, entry.name, TextFileCodec.detectCharset(bytes))
-                addRecent(entry.uri, entry.name)
-                page = "editor"
-            }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
-        }
-
         val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) runCatching {
                 val bytes = contentResolver.openInputStream(uri)?.use { input ->
