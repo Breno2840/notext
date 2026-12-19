@@ -1,7 +1,6 @@
 package com.breno2840.notext
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Environment
@@ -869,7 +868,7 @@ class MainActivity : ComponentActivity() {
                 confirmButton = {
                     TextButton(onClick = {
                         showExitConfirmation = false
-                        (context as? Activity)?.finish()
+                        this@MainActivity.finish()
                     }) { Text("Sair") }
                 },
                 dismissButton = {
