@@ -536,7 +536,7 @@ class MainActivity : ComponentActivity() {
                             tabs.forEach { tab ->
                                 FilterChip(
                                     selected = tab.id == activeTabId,
-                                    onClick = { switchTab(tab.id) },
+                                    onClick = { if (dirty && currentUri != null) saveTo(currentUri!!); switchTab(tab.id) },
                                     label = { Text(tab.name + if (tab.dirty) " •" else "", maxLines = 1) },
                                     trailingIcon = if (tabs.size > 1) ({
                                         IconButton(onClick = { closeTab(tab.id) }, modifier = Modifier.size(24.dp)) {
@@ -546,7 +546,10 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.padding(end = 6.dp)
                                 )
                             }
-                            IconButton(onClick = { createTab() }) {
+                            IconButton(onClick = {
+                                if (dirty && currentUri != null) saveTo(currentUri!!)
+                                createTab()
+                            }) {
                                 Icon(Icons.Default.Add, contentDescription = "Nova aba")
                             }
                         }
