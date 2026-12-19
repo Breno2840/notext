@@ -116,3 +116,12 @@ Não afirmar que algo foi testado sem executar a validação correspondente. Con
 - O fluxo SAF continua disponível para abrir/salvar documentos por provedores externos, quando aplicável.
 - **Privacidade:** a permissão é usada para a navegação local; não foi adicionado envio de arquivos ou conteúdo a servidores. A natureza offline não dispensa a política da Google Play sobre acesso amplo.
 - **Validação:** implementação enviada para `main`; build e teste em aparelho ainda aguardando confirmação do GitHub Actions. Testar especialmente permissões em diferentes versões, abrir, editar, salvar e reabrir recentes.
+
+
+## 19/12/2026 — Refinamento visual do explorador de arquivos
+- **Arquivo modificado:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`.
+- Removido o título duplicado da pasta no conteúdo: o nome do local permanece apenas na barra superior.
+- Removidos os botões circulares de atualização manual e de reinício da navegação. A listagem é carregada automaticamente ao abrir o explorador, entrar em uma pasta e voltar para a pasta anterior.
+- Reformulada a lista com linhas mais limpas, ícones em superfícies tonais, metadados discretos e divisórias leves, substituindo os cartões repetidos.
+- Mantidos o acesso amplo já concedido, a navegação local, a abertura em abas, a leitura dos arquivos e as restrições do Android.
+- **Validação:** alteração enviada para `main`; build do GitHub Actions ainda precisa ser confirmado. A aparência e a navegação devem ser conferidas no aparelho após instalar o APK.
