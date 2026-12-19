@@ -65,3 +65,9 @@ Não afirmar que algo foi testado sem executar a validação correspondente. Con
 - A etapa falha explicitamente se nenhum APK for encontrado (`if-no-files-found: error`).
 - A alteração foi commitada na branch `main`; esse commit dispara uma nova execução para gerar e publicar o APK.
 - **Validação do novo fluxo:** aguardando a execução; ainda não há artefato confirmado para download.
+
+## 19/12/2026 — Retenção do artefato ajustada
+- **Arquivo modificado:** `.github/workflows/android.yml`.
+- Reduzido `retention-days` do APK de depuração de 7 para **1 dia**.
+- O artefato continua sendo publicado como `notext-debug-apk` após a compilação.
+- Branch mantida: `main`.
