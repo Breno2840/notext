@@ -1,11 +1,17 @@
 package com.breno2840.notext
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Environment
+import android.provider.Settings
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -66,7 +72,13 @@ class MainActivity : ComponentActivity() {
         setContent { NotextApp() }
     }
 
+    private fun checkStorageAccess(): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
     private fun displayName(uri: Uri): String {
+        if (uri.scheme == "file") return File(uri.path.orEmpty()).name.ifBlank { "Arquivo" }
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -103,7 +115,7 @@ class MainActivity : ComponentActivity() {
         var showLineNumbers by remember { mutableStateOf(prefs.getBoolean("show_line_numbers", true)) }
         var wrapLines by remember { mutableStateOf(prefs.getBoolean("wrap_lines", true)) }
         var autoSaveWhileTyping by remember { mutableStateOf(prefs.getBoolean("auto_save_typing", false)) }
-        var treeUri by remember { mutableStateOf(prefs.getString("browser_tree_uri", null)?.let(Uri::parse)) }
+        var hasStorageAccess by remember { mutableStateOf(checkStorageAccess()) }
         var folderStack by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var folderEntries by remember { mutableStateOf<List<BrowserEntry>>(emptyList()) }
         var folderTitle by remember { mutableStateOf("Arquivos") }
@@ -243,11 +255,15 @@ class MainActivity : ComponentActivity() {
         fun openRecent(item: RecentDocument) {
             runCatching {
                 val uri = Uri.parse(item.uri)
-                val bytes = contentResolver.openInputStream(uri)?.use { input ->
-                    val output = ByteArrayOutputStream()
-                    input.copyTo(output)
-                    output.toByteArray()
-                } ?: error("Não foi possível ler este arquivo.")
+                val bytes = if (uri.scheme == "file") {
+                    FileInputStream(File(uri.path.orEmpty())).use { it.readBytes() }
+                } else {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = ByteArrayOutputStream()
+                        input.copyTo(output)
+                        output.toByteArray()
+                    } ?: error("Não foi possível ler este arquivo.")
+                }
                 openInNewTab(TextFileCodec.decode(bytes), uri, displayName(uri), TextFileCodec.detectCharset(bytes))
                 addRecent(uri, displayName(uri))
                 page = "editor"
@@ -326,9 +342,13 @@ class MainActivity : ComponentActivity() {
             editorValue = editorValue.copy(selection = TextRange(position))
         }
         fun saveTo(uri: Uri): Boolean = runCatching {
-            contentResolver.openOutputStream(uri, "wt")?.use {
-                it.write(TextFileCodec.encode(editorValue.text, fileEncoding))
-            } ?: error("Não foi possível abrir o destino para gravação.")
+            val encoded = TextFileCodec.encode(editorValue.text, fileEncoding)
+            if (uri.scheme == "file") {
+                FileOutputStream(File(uri.path.orEmpty()), false).use { it.write(encoded) }
+            } else {
+                contentResolver.openOutputStream(uri, "wt")?.use { it.write(encoded) }
+                    ?: error("Não foi possível abrir o destino para gravação.")
+            }
             currentUri = uri
             fileName = displayName(uri)
             dirty = false
@@ -338,69 +358,68 @@ class MainActivity : ComponentActivity() {
 
         fun loadFolder(folder: Uri) {
             runCatching {
-                val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                    folder, DocumentsContract.getDocumentId(folder)
-                )
-                val rows = mutableListOf<BrowserEntry>()
-                contentResolver.query(
-                    children,
-                    arrayOf(
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        DocumentsContract.Document.COLUMN_MIME_TYPE,
-                        DocumentsContract.Document.COLUMN_SIZE
-                    ),
-                    null, null, null
-                )?.use { cursor ->
-                    val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                    while (cursor.moveToNext()) {
-                        val id = cursor.getString(idCol)
-                        val name = cursor.getString(nameCol) ?: "Sem nome"
-                        val isDir = cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR
-                        rows += BrowserEntry(
-                            DocumentsContract.buildDocumentUriUsingTree(folder, id),
-                            name, isDir,
-                            if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
-                        )
-                    }
-                }
-                folderEntries = rows.sortedWith(compareByDescending<BrowserEntry> { it.directory }.thenBy { it.name.lowercase() })
-                contentResolver.query(
-                    folder, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null
-                )?.use { if (it.moveToFirst()) folderTitle = it.getString(0) ?: "Arquivos" }
+                val directory = File(folder.path.orEmpty()).canonicalFile
+                val root = Environment.getExternalStorageDirectory().canonicalFile
+                if (!directory.isDirectory || !directory.canRead()) error("Pasta indisponível ou sem permissão de leitura.")
+                if (directory.path != root.path && !directory.path.startsWith(root.path + File.separator)) error("Acesso fora do armazenamento compartilhado bloqueado.")
+                val androidDir = File(root, "Android").canonicalFile
+                val files = directory.listFiles()?.filterNot { directory == androidDir && it.name in setOf("data", "obb") }.orEmpty()
+                folderEntries = files.map { BrowserEntry(Uri.fromFile(it), it.name, it.isDirectory, if (it.isFile) it.length() else 0L) }
+                    .sortedWith(compareByDescending<BrowserEntry> { it.directory }.thenBy { it.name.lowercase() })
+                folderTitle = if (directory == root) "Armazenamento interno" else directory.name
                 folderError = null
             }.onFailure {
                 folderEntries = emptyList()
-                folderError = "Não foi possível acessar esta pasta. Escolha outra pasta para continuar."
+                folderError = it.localizedMessage ?: "Não foi possível acessar esta pasta."
             }
         }
-        val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) runCatching {
-                contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-                treeUri = uri
-                prefs.edit().putString("browser_tree_uri", uri.toString()).apply()
-                val root = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+        val legacyStoragePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            hasStorageAccess = checkStorageAccess()
+            if (hasStorageAccess) {
+                val root = Uri.fromFile(Environment.getExternalStorageDirectory())
                 folderStack = listOf(root)
                 loadFolder(root)
-                page = "files"
-            }.onFailure { folderError = "Não foi possível autorizar esta pasta." }
+            } else folderError = "A permissão de armazenamento não foi concedida."
+        }
+        val allFilesSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            hasStorageAccess = checkStorageAccess()
+            if (hasStorageAccess) {
+                val root = Uri.fromFile(Environment.getExternalStorageDirectory())
+                folderStack = listOf(root)
+                loadFolder(root)
+            } else folderError = "O acesso a todos os arquivos continua desativado."
+        }
+        fun requestStorageAccess() {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+                allFilesSettings.launch(intent)
+            } else {
+                legacyStoragePermission.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+            }
         }
         fun showFileBrowser() {
-            val savedTree = treeUri
-            if (savedTree == null) chooseFolder.launch(null)
-            else {
-                val root = DocumentsContract.buildDocumentUriUsingTree(
-                    savedTree, DocumentsContract.getTreeDocumentId(savedTree)
-                )
+            hasStorageAccess = checkStorageAccess()
+            page = "files"
+            if (hasStorageAccess) {
+                val root = Uri.fromFile(Environment.getExternalStorageDirectory())
                 folderStack = listOf(root)
                 loadFolder(root)
-                page = "files"
+            } else {
+                folderEntries = emptyList()
+                folderError = "Conceda ao Notext acesso ao armazenamento para navegar por todas as pastas."
             }
+        }
+        fun openBrowserEntry(entry: BrowserEntry) {
+            if (entry.directory) {
+                folderStack = folderStack + entry.uri
+                loadFolder(entry.uri)
+            } else runCatching {
+                val file = File(entry.uri.path.orEmpty())
+                val bytes = FileInputStream(file).use { it.readBytes() }
+                openInNewTab(TextFileCodec.decode(bytes), entry.uri, entry.name, TextFileCodec.detectCharset(bytes))
+                addRecent(entry.uri, entry.name)
+                page = "editor"
+            }.onFailure { statusMessage = "Falha ao abrir: ${it.localizedMessage ?: "erro desconhecido"}" }
         }
         fun openBrowserEntry(entry: BrowserEntry) {
             if (entry.directory) {
@@ -570,6 +589,8 @@ class MainActivity : ComponentActivity() {
                         entries = folderEntries,
                         error = folderError,
                         canGoBack = folderStack.size > 1,
+                        hasStorageAccess = hasStorageAccess,
+                        onRequestAccess = { requestStorageAccess() },
                         onBack = {
                             if (folderStack.size > 1) {
                                 folderStack = folderStack.dropLast(1)
@@ -577,7 +598,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onEntry = { openBrowserEntry(it) },
-                        onChangeFolder = { chooseFolder.launch(treeUri) },
+                        onChangeFolder = { showFileBrowser() },
                         onRefresh = { folderStack.lastOrNull()?.let { loadFolder(it) } }
                     )
                     "settings" -> SettingsScreen(
@@ -1011,6 +1032,8 @@ private fun FileBrowserScreen(
     entries: List<BrowserEntry>,
     error: String?,
     canGoBack: Boolean,
+    hasStorageAccess: Boolean,
+    onRequestAccess: () -> Unit,
     onBack: () -> Unit,
     onEntry: (BrowserEntry) -> Unit,
     onChangeFolder: () -> Unit,
@@ -1027,14 +1050,27 @@ private fun FileBrowserScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "Atualizar") }
-            IconButton(onClick = onChangeFolder) { Icon(Icons.Default.FolderOpen, contentDescription = "Trocar pasta") }
+            IconButton(onClick = onChangeFolder) { Icon(Icons.Default.FolderOpen, contentDescription = "Atualizar acesso") }
         }
-        if (canGoBack) TextButton(onClick = onBack) {
+        if (!hasStorageAccess) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Default.FolderOff, contentDescription = null, modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Acesso ao armazenamento", style = MaterialTheme.typography.titleMedium)
+                Text("Permita que o Notext gerencie os arquivos para navegar pelo armazenamento interno. O acesso é local: seus documentos não são enviados a servidores.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = onRequestAccess) { Text("Conceder acesso") }
+            }
+        }
+        if (canGoBack && hasStorageAccess) TextButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Pasta anterior")
         }
         when {
+            !hasStorageAccess -> Unit
             error != null -> Text(error, color = MaterialTheme.colorScheme.error)
             entries.isEmpty() -> Column(
                 Modifier.fillMaxWidth().padding(vertical = 48.dp),
@@ -1082,7 +1118,7 @@ private fun FileBrowserScreen(
             }
         }
         Text(
-            "O Notext acessa somente a pasta autorizada. Você pode trocar a pasta quando quiser.",
+            "Navegação local. Android/data e Android/obb permanecem protegidas pelo sistema.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
