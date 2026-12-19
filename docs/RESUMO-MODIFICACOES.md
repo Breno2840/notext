@@ -1,3 +1,11 @@
+## 19/12/2026 — Correção do botão Voltar do Android no explorador
+- **Arquivo modificado:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`.
+- Adicionado tratamento do botão Voltar do sistema com `BackHandler` nas telas do explorador, configurações, sobre e licenças.
+- No explorador, o botão Voltar do Android agora sobe um nível de pasta; quando já está na raiz, retorna à tela que abriu o explorador.
+- A tela de origem é registrada ao abrir o explorador, evitando retornar para uma tela incorreta.
+- **Preservado:** fluxo de permissões, listagem, abertura e salvamento de arquivos.
+- **Validação:** correção enviada para `main`; build do GitHub Actions ainda precisa ser executado e confirmado, seguido de teste no aparelho.
+
 # Notext — Resumo de modificações
 
 Este é o registro cumulativo do projeto. Atualizar este mesmo arquivo a cada alteração futura; não criar vários changelogs para as mesmas informações.
