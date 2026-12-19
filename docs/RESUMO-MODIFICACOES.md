@@ -94,3 +94,13 @@ Não afirmar que algo foi testado sem executar a validação correspondente. Con
 - Se a gravação falhar, o estado de alteração não é limpo e a mensagem de erro permanece disponível.
 - Preservados o formato/codificação escolhidos e o fluxo de salvar como.
 - **Validação:** implementação enviada para a branch `main`; build e teste em dispositivo aguardando GitHub Actions.
+
+
+## 19/12/2026 — Explorador de arquivos integrado
+- **Arquivo modificado:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`.
+- O fluxo principal de abertura passa a usar um navegador de arquivos dentro do Notext.
+- Na primeira utilização, o usuário escolhe uma pasta pelo seletor seguro do Android; o aplicativo guarda a autorização persistente.
+- A tela lista pastas e arquivos, coloca diretórios primeiro, permite navegar para subpastas, voltar, atualizar e escolher outra pasta.
+- Ao tocar em um arquivo, seu conteúdo é aberto em uma nova aba, mantendo detecção de codificação e documentos recentes.
+- Não foi solicitada a permissão ampla `MANAGE_EXTERNAL_STORAGE`; o acesso fica limitado ao diretório autorizado pelo usuário.
+- **Validação:** commit enviado para `main`. Build e teste no dispositivo ainda precisam ser confirmados pelo GitHub Actions; testar especialmente provedores de documentos e navegação entre pastas.
