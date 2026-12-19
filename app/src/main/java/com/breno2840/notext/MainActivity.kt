@@ -377,18 +377,6 @@ class MainActivity : ComponentActivity() {
                 folderError = "Não foi possível acessar esta pasta. Escolha outra pasta para continuar."
             }
         }
-        fun showFileBrowser() {
-            val savedTree = treeUri
-            if (savedTree == null) chooseFolder.launch(null)
-            else {
-                val root = DocumentsContract.buildDocumentUriUsingTree(
-                    savedTree, DocumentsContract.getTreeDocumentId(savedTree)
-                )
-                folderStack = listOf(root)
-                loadFolder(root)
-                page = "files"
-            }
-        }
         val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) runCatching {
                 contentResolver.takePersistableUriPermission(
@@ -401,6 +389,18 @@ class MainActivity : ComponentActivity() {
                 loadFolder(root)
                 page = "files"
             }.onFailure { folderError = "Não foi possível autorizar esta pasta." }
+        }
+        fun showFileBrowser() {
+            val savedTree = treeUri
+            if (savedTree == null) chooseFolder.launch(null)
+            else {
+                val root = DocumentsContract.buildDocumentUriUsingTree(
+                    savedTree, DocumentsContract.getTreeDocumentId(savedTree)
+                )
+                folderStack = listOf(root)
+                loadFolder(root)
+                page = "files"
+            }
         }
         fun openBrowserEntry(entry: BrowserEntry) {
             if (entry.directory) {
