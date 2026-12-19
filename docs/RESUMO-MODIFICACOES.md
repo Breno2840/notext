@@ -55,3 +55,10 @@ Em cada nova etapa, acrescentar neste arquivo:
 6. Pendências conhecidas e próximo passo.
 
 Não afirmar que algo foi testado sem executar a validação correspondente. Continuar trabalhando na branch `main`, sem criar outra branch, salvo pedido explícito do usuário.
+
+
+## 19/12/2026 — Primeira geração do APK
+- Solicitada a primeira compilação de validação do aplicativo pela GitHub Actions.
+- Workflow utilizado: `.github/workflows/android.yml` (job `build`, etapa `gradle assembleDebug`).
+- Objetivo: gerar APK de depuração para instalação e teste manual das funções.
+- Resultado da compilação: aguardando execução do workflow; registrar o status e o artefato após a conclusão.
