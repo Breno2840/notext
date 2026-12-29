@@ -93,6 +93,9 @@ internal fun NotextEditorScreen(
     val position = remember(editorValue.text, editorValue.selection.start) {
         editorCursorPosition(editorValue.text, editorValue.selection.start)
     }
+    val lineCount = remember(editorValue.text) {
+        editorValue.text.count { it == '\n' } + 1
+    }
     val editorTextStyle = MaterialTheme.typography.bodyLarge.copy(
         fontFamily = FontFamily.Monospace,
         fontSize = fontSize.sp,
@@ -189,30 +192,22 @@ internal fun NotextEditorScreen(
         ) {
             Row(Modifier.fillMaxSize().padding(vertical = 8.dp)) {
                 if (showLineNumbers) {
-                    Surface(
+                    Column(
                         modifier = Modifier
-                            .width(64.dp)
+                            .width(56.dp)
                             .fillMaxHeight()
-                            .padding(end = 8.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceContainer.copy(alpha = 0.55f)
+                            .background(colors.surfaceContainer.copy(alpha = 0.55f))
+                            .padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.End
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
+                        repeat(lineCount) { index ->
                             Text(
-                                text = position.line.toString(),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.primary,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = "linha atual",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                                text = (index + 1).toString(),
+                                modifier = Modifier.fillMaxWidth().padding(end = 10.dp),
+                                style = editorTextStyle,
+                                color = if (index + 1 == position.line) colors.primary
+                                else colors.onSurfaceVariant.copy(alpha = 0.65f),
+                                textAlign = TextAlign.End
                             )
                         }
                     }
