@@ -20,9 +20,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -34,8 +37,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,6 +56,23 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
 private const val MAX_TEXT_FILE_BYTES = 10L * 1024L * 1024L
+
+private val toolbarSymbols = listOf("{}", "[]", "()", "\"\"", "''", ";", "=", "=>")
+
+private data class CursorPosition(val line: Int, val column: Int)
+
+private fun cursorPosition(text: String, cursor: Int): CursorPosition {
+    val offset = cursor.coerceIn(0, text.length)
+    var line = 1
+    var lineStart = 0
+    for (index in 0 until offset) {
+        if (text[index] == '\n') {
+            line++
+            lineStart = index + 1
+        }
+    }
+    return CursorPosition(line, offset - lineStart + 1)
+}
 
 private fun isLikelyBinaryFile(bytes: ByteArray): Boolean {
     if (bytes.isEmpty()) return false
@@ -695,14 +713,19 @@ class MainActivity : ComponentActivity() {
                     "about" -> AboutScreen(Modifier.padding(padding), onLicenses = { previousPage = page; page = "licenses" })
                     "licenses" -> LicensesScreen(Modifier.padding(padding))
                     else -> Column(Modifier.fillMaxSize().padding(padding)) {
-                        val highlightedValue = remember(editorValue, fileName, editorColors) {
+                        val highlightedValue = remember(editorValue.text, fileName, editorColors) {
                             SyntaxHighlighter.highlight(editorValue, fileName, editorColors)
+                        }.let { highlighted ->
+                            highlighted.copy(
+                                selection = editorValue.selection,
+                                composition = editorValue.composition
+                            )
                         }
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+                        LazyRow(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            tabs.forEach { tab ->
+                            items(tabs, key = { it.id }) { tab ->
                                 FilterChip(
                                     selected = tab.id == activeTabId,
                                     onClick = { if (dirty && currentUri != null) saveTo(currentUri!!); switchTab(tab.id) },
@@ -715,11 +738,13 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.padding(end = 6.dp)
                                 )
                             }
-                            IconButton(onClick = {
-                                if (dirty && currentUri != null) saveTo(currentUri!!)
-                                createTab()
-                            }) {
-                                Icon(Icons.Default.Add, contentDescription = "Nova aba")
+                            item {
+                                IconButton(onClick = {
+                                    if (dirty && currentUri != null) saveTo(currentUri!!)
+                                    createTab()
+                                }) {
+                                    Icon(Icons.Default.Add, contentDescription = "Nova aba")
+                                }
                             }
                         }
                         Row(
@@ -739,13 +764,17 @@ class MainActivity : ComponentActivity() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
+                        val position = remember(editorValue.text, editorValue.selection.start) {
+                            cursorPosition(editorValue.text, editorValue.selection.start)
+                        }
+                        val lineCount = remember(editorValue.text) {
+                            editorValue.text.count { it == '\n' } + 1
+                        }
                         Row(Modifier.fillMaxSize().weight(1f)) {
-                            val activeLine = editorValue.text.take(editorValue.selection.start.coerceAtMost(editorValue.text.length))
-                                .count { it == '\n' } + 1
-                            val lineCount = editorValue.text.count { it == '\n' } + 1
+                            val activeLine = position.line
                             if (showLineNumbers) Column(
                                 modifier = Modifier
-                                    .width(48.dp)
+                                    .width(56.dp)
                                     .fillMaxHeight()
                                     .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .55f))
                                     .padding(top = 12.dp, bottom = 12.dp),
@@ -811,44 +840,49 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         if (showKeyboardToolbar) {
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            LazyRow(
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(onClick = { insertAtCursor("    ") }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tab") }
-                                TextButton(onClick = { undo() }, enabled = historyIndex > 0, contentPadding = PaddingValues(horizontal = 9.dp)) {
-                                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Desfazer", modifier = Modifier.size(18.dp))
+                                item {
+                                    TextButton(onClick = { insertAtCursor("    ") }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tab") }
                                 }
-                                TextButton(onClick = { redo() }, enabled = historyIndex < history.lastIndex, contentPadding = PaddingValues(horizontal = 9.dp)) {
-                                    Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Refazer", modifier = Modifier.size(18.dp))
+                                item {
+                                    TextButton(onClick = { undo() }, enabled = historyIndex > 0, contentPadding = PaddingValues(horizontal = 9.dp)) {
+                                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Desfazer", modifier = Modifier.size(18.dp))
+                                    }
                                 }
-                                TextButton(onClick = { moveCursor(-1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("←") }
-                                TextButton(onClick = { moveCursor(1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("→") }
-                                listOf("{}", "[]", "()", "\"\"", "''", ";", "=", "=>").forEach { symbol ->
+                                item {
+                                    TextButton(onClick = { redo() }, enabled = historyIndex < history.lastIndex, contentPadding = PaddingValues(horizontal = 9.dp)) {
+                                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Refazer", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                item {
+                                    TextButton(onClick = { moveCursor(-1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("←") }
+                                }
+                                item {
+                                    TextButton(onClick = { moveCursor(1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("→") }
+                                }
+                                items(toolbarSymbols) { symbol ->
                                     TextButton(
                                         onClick = { insertAtCursor(symbol, wrapSelection = symbol.length == 2 && symbol.first() in "{[('" ) },
                                         contentPadding = PaddingValues(horizontal = 9.dp)
                                     ) { Text(symbol) }
                                 }
-                                TextButton(onClick = {
-                                    editorValue = editorValue.copy(selection = TextRange(0, editorValue.text.length))
-                                }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tudo") }
+                                item {
+                                    TextButton(onClick = {
+                                        editorValue = editorValue.copy(selection = TextRange(0, editorValue.text.length))
+                                    }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tudo") }
+                                }
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                        val line = editorValue.text.take(editorValue.selection.start.coerceAtMost(editorValue.text.length))
-                            .count { it == '\n' } + 1
-                        val column = editorValue.selection.start - (
-                            editorValue.text.lastIndexOf('\n', (editorValue.selection.start - 1).coerceAtLeast(0))
-                                .let { if (it < 0) 0 else it + 1 }
-                            ) + 1
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text(fileEncoding, style = MaterialTheme.typography.labelSmall)
                                 Spacer(Modifier.width(16.dp))
-                                Text("Ln $line, Col $column", style = MaterialTheme.typography.labelSmall)
+                                Text("Ln ${position.line}, Col ${position.column}", style = MaterialTheme.typography.labelSmall)
                                 Spacer(Modifier.weight(1f))
                                 Text(if (dirty) "Não salvo" else "Salvo",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1013,67 +1047,158 @@ private fun HomeScreen(
     onRecent: (RecentDocument) -> Unit,
     onRemoveRecent: (RecentDocument) -> Unit
 ) {
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Seus documentos", style = MaterialTheme.typography.headlineSmall)
-            Text("Crie um texto ou continue de onde parou.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(onClick = onCreate, modifier = Modifier.weight(1f).height(58.dp)) {
-                Icon(Icons.Default.NoteAdd, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Novo")
-            }
-            OutlinedButton(onClick = onOpen, modifier = Modifier.weight(1f).height(58.dp)) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Abrir arquivo")
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Notext",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text("Seus documentos", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Crie um texto ou continue de onde parou.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Recentes", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            if (recentDocuments.isNotEmpty()) {
-                Text("${recentDocuments.size}", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(
+                    onClick = onCreate,
+                    modifier = Modifier.weight(1f).height(56.dp)
+                ) {
+                    Icon(Icons.Default.NoteAdd, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Novo")
+                }
+                OutlinedButton(
+                    onClick = onOpen,
+                    modifier = Modifier.weight(1f).height(56.dp)
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Abrir")
+                }
+            }
+        }
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            ) {
+                Row(
+                    Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Code,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Editor local e rápido",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "Seus documentos ficam neste dispositivo.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Recentes", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.weight(1f))
+                if (recentDocuments.isNotEmpty()) {
+                    Text(
+                        "${recentDocuments.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         if (recentDocuments.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 36.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(42.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f))
-                Text("Ainda não há documentos", style = MaterialTheme.typography.titleSmall)
-                Text("Os arquivos que você abrir ou salvar aparecerão aqui.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Description,
+                        contentDescription = null,
+                        modifier = Modifier.size(42.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f)
+                    )
+                    Text("Ainda não há documentos", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Os arquivos que você abrir ou salvar aparecerão aqui.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
-            recentDocuments.forEach { item ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(onClick = { onRecent(item) }, modifier = Modifier.weight(1f),
+            itemsIndexed(recentDocuments, key = { index, document -> "${document.uri}#$index" }) { _, document ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = { onRecent(document) },
+                        modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.medium) {
-                        Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Description, contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary)
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(item.name, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
-                                Text("Arquivo local", style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(document.name, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "Arquivo local",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-                    IconButton(onClick = { onRemoveRecent(item) }) {
+                    IconButton(onClick = { onRemoveRecent(document) }) {
                         Icon(Icons.Default.Close, contentDescription = "Remover dos recentes")
                     }
                 }
@@ -1160,8 +1285,8 @@ private fun FileBrowserScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                 )
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    entries.forEachIndexed { index, entry ->
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    itemsIndexed(entries, key = { _, entry -> entry.uri.toString() }) { index, entry ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

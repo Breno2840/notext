@@ -1,3 +1,12 @@
+## 29/12/2026 — Melhorias de interface e renderização
+- **Arquivos modificados:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`, `docs/RESUMO-MODIFICACOES.md`.
+- Refatorada a tela inicial com hierarquia visual mais clara, cartão de destaque e documentos recentes apresentados em cartões.
+- Substituídas as listas de documentos recentes, arquivos, abas e toolbar por `LazyColumn` e `LazyRow`, com chaves para preservar o estado durante a rolagem.
+- O realce de sintaxe deixou de ser recalculado apenas quando a seleção muda; seleção e composição continuam sincronizadas com o cursor.
+- Centralizado o cálculo de linha e coluna usado pelo editor e pela barra de status.
+- **Preservados:** abertura, Salvamento, codificação, abas, assistance de edição e os demais fluxos existentes.
+- **Validação:** `assembleDebug` concluído com sucesso usando JDK, Gradle e Android SDK temporários; `git diff --check` sem erros. O build do GitHub Actions e o teste visual em aparelho ainda precisam ser confirmados.
+
 ## 19/12/2026 — Confirmação de saída e proteção contra arquivos incompatíveis
 - **Arquivo modificado:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`.
 - Na tela inicial, o botão Voltar do Android agora abre uma confirmação de saída com as opções “Sair” e “Continuar usando”.
