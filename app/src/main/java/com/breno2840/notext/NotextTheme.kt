@@ -1,8 +1,12 @@
 package com.breno2840.notext
 
 import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
@@ -14,26 +18,169 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private data class Palette(val primary: Color, val secondary: Color, val tertiary: Color)
+enum class NotextThemeMode(val label: String) {
+    SYSTEM("Sistema"),
+    LIGHT("Claro"),
+    DARK("Escuro");
+
+    companion object {
+        fun fromPreference(value: String?): NotextThemeMode =
+            values().firstOrNull { it.name == value } ?: SYSTEM
+    }
+}
+
+private data class Palette(
+    val primary: Color,
+    val secondary: Color,
+    val tertiary: Color,
+    val lightScheme: ColorScheme,
+    val darkScheme: ColorScheme
+)
+
+private fun createPalette(
+    primary: Color,
+    darkPrimary: Color,
+    secondary: Color,
+    darkSecondary: Color,
+    tertiary: Color,
+    darkTertiary: Color,
+    container: Color,
+    darkContainer: Color
+) = Palette(
+    primary = primary,
+    secondary = secondary,
+    tertiary = tertiary,
+    lightScheme = lightColorScheme(
+        primary = primary,
+        onPrimary = Color.White,
+        primaryContainer = container,
+        onPrimaryContainer = darkContainer,
+        secondary = secondary,
+        onSecondary = Color.White,
+        secondaryContainer = container,
+        onSecondaryContainer = darkContainer,
+        tertiary = tertiary,
+        onTertiary = Color.White,
+        tertiaryContainer = container,
+        onTertiaryContainer = darkContainer,
+        background = Color(0xFFFFFBFF),
+        onBackground = Color(0xFF1C1B1F),
+        surface = Color(0xFFFFFBFF),
+        onSurface = Color(0xFF1C1B1F),
+        surfaceVariant = Color(0xFFE7E0E9),
+        onSurfaceVariant = Color(0xFF49454F),
+        outline = Color(0xFF79747E),
+        outlineVariant = Color(0xFFCAC4D0),
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = Color(0xFFF7F2FA),
+        surfaceContainer = Color(0xFFF3EDF7),
+        surfaceContainerHigh = Color(0xFFECE6F0),
+        surfaceContainerHighest = Color(0xFFE7E0E9)
+    ),
+    darkScheme = darkColorScheme(
+        primary = darkPrimary,
+        onPrimary = darkContainer,
+        primaryContainer = darkContainer,
+        onPrimaryContainer = container,
+        secondary = darkSecondary,
+        onSecondary = darkContainer,
+        secondaryContainer = darkContainer,
+        onSecondaryContainer = container,
+        tertiary = darkTertiary,
+        onTertiary = darkContainer,
+        tertiaryContainer = darkContainer,
+        onTertiaryContainer = container,
+        background = Color(0xFF101410),
+        onBackground = Color(0xFFE2E2DF),
+        surface = Color(0xFF101410),
+        onSurface = Color(0xFFE2E2DF),
+        surfaceVariant = Color(0xFF3F4942),
+        onSurfaceVariant = Color(0xFFC4C9C4),
+        outline = Color(0xFF8F918C),
+        outlineVariant = Color(0xFF424942),
+        surfaceContainerLowest = Color(0xFF0D0F0D),
+        surfaceContainerLow = Color(0xFF171917),
+        surfaceContainer = Color(0xFF1B1F1B),
+        surfaceContainerHigh = Color(0xFF262B26),
+        surfaceContainerHighest = Color(0xFF313631)
+    )
+)
+
 private val palettes = linkedMapOf(
-    "Verde" to Palette(Color(0xFF527A62), Color(0xFF52665A), Color(0xFF806B4D)),
-    "Azul" to Palette(Color(0xFF496A91), Color(0xFF53647A), Color(0xFF6C648B)),
-    "Violeta" to Palette(Color(0xFF705A91), Color(0xFF695D79), Color(0xFF8A6077)),
-    "Âmbar" to Palette(Color(0xFF82632E), Color(0xFF6E624B), Color(0xFF8A5B48)),
-    "Rosa" to Palette(Color(0xFF925D70), Color(0xFF765D69), Color(0xFF77668B))
+    "Verde" to createPalette(
+        primary = Color(0xFF356859),
+        darkPrimary = Color(0xFFA6C8B4),
+        secondary = Color(0xFF52665A),
+        darkSecondary = Color(0xFFB7C9BB),
+        tertiary = Color(0xFF806B4D),
+        darkTertiary = Color(0xFFD8BE96),
+        container = Color(0xFFD7EADB),
+        darkContainer = Color(0xFF284C38)
+    ),
+    "Azul" to createPalette(
+        primary = Color(0xFF496A91),
+        darkPrimary = Color(0xFFA9C7EA),
+        secondary = Color(0xFF53647A),
+        darkSecondary = Color(0xFFB8C7D9),
+        tertiary = Color(0xFF6C648B),
+        darkTertiary = Color(0xFFC9BDE4),
+        container = Color(0xFFD9E5F5),
+        darkContainer = Color(0xFF283E5A)
+    ),
+    "Violeta" to createPalette(
+        primary = Color(0xFF705A91),
+        darkPrimary = Color(0xFFC5B1E3),
+        secondary = Color(0xFF695D79),
+        darkSecondary = Color(0xFFC9BED4),
+        tertiary = Color(0xFF8A6077),
+        darkTertiary = Color(0xFFE2B8CB),
+        container = Color(0xFFE7DDF4),
+        darkContainer = Color(0xFF42345A)
+    ),
+    "Âmbar" to createPalette(
+        primary = Color(0xFF82632E),
+        darkPrimary = Color(0xFFE2C07A),
+        secondary = Color(0xFF6E624B),
+        darkSecondary = Color(0xFFD4C3A5),
+        tertiary = Color(0xFF8A5B48),
+        darkTertiary = Color(0xFFE3B4A4),
+        container = Color(0xFFF3E5C8),
+        darkContainer = Color(0xFF513D1D)
+    ),
+    "Rosa" to createPalette(
+        primary = Color(0xFF925D70),
+        darkPrimary = Color(0xFFE5A9BC),
+        secondary = Color(0xFF765D69),
+        darkSecondary = Color(0xFFD5BEC8),
+        tertiary = Color(0xFF77668B),
+        darkTertiary = Color(0xFFC9B9E0),
+        container = Color(0xFFF4DDE5),
+        darkContainer = Color(0xFF512F3D)
+    )
 )
 
 @Composable
-fun NotextTheme(themeName: String, useDynamic: Boolean, content: @Composable () -> Unit) {
+fun NotextTheme(
+    themeName: String,
+    useDynamic: Boolean,
+    themeMode: NotextThemeMode = NotextThemeMode.SYSTEM,
+    content: @Composable () -> Unit
+) {
     val palette = palettes[themeName] ?: palettes.getValue("Verde")
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeMode) {
+        NotextThemeMode.LIGHT -> false
+        NotextThemeMode.DARK -> true
+        NotextThemeMode.SYSTEM -> systemDark
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scheme = when {
         useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark ->
-            dynamicDarkColorScheme(androidx.compose.ui.platform.LocalContext.current)
+            dynamicDarkColorScheme(context)
         useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            dynamicLightColorScheme(androidx.compose.ui.platform.LocalContext.current)
-        dark -> darkColorScheme(primary = palette.primary, secondary = palette.secondary, tertiary = palette.tertiary)
-        else -> lightColorScheme(primary = palette.primary, secondary = palette.secondary, tertiary = palette.tertiary)
+            dynamicLightColorScheme(context)
+        dark -> palette.darkScheme
+        else -> palette.lightScheme
     }
     MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
 }
@@ -44,6 +191,8 @@ fun SettingsScreen(
     modifier: Modifier,
     selected: String,
     onTheme: (String) -> Unit,
+    themeMode: NotextThemeMode,
+    onThemeMode: (NotextThemeMode) -> Unit,
     dynamic: Boolean,
     onDynamic: (Boolean) -> Unit,
     editorFontSize: Float,
@@ -62,103 +211,215 @@ fun SettingsScreen(
     onAutoPair: (Boolean) -> Unit = {},
     onAbout: () -> Unit
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("Aparência", style = MaterialTheme.typography.titleLarge)
-        Text("Paleta de cores", style = MaterialTheme.typography.titleMedium)
-        palettes.forEach { (name, colors) ->
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Configurações", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Personalize a aparência e o comportamento do editor.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        item { SettingsSectionTitle("Aparência") }
+        item {
+            SettingsCard {
+                Text("Modo do aplicativo", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NotextThemeMode.values().forEach { mode ->
+                        FilterChip(
+                            selected = themeMode == mode,
+                            onClick = { onThemeMode(mode) },
+                            label = { Text(mode.label) }
+                        )
+                    }
+                }
+            }
+        }
+        item { SettingsSectionTitle("Paleta de cores") }
+        items(palettes.keys.toList(), key = { it }) { name ->
+            val colors = palettes.getValue(name)
             Surface(
                 onClick = { onTheme(name) },
+                modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 color = if (selected == name) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
+                else MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = colors.primary, shape = MaterialTheme.shapes.extraLarge,
-                        modifier = Modifier.size(28.dp)) {}
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(colors.primary, colors.secondary, colors.tertiary).forEach { color ->
+                            Surface(
+                                color = color,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.size(18.dp)
+                            ) {}
+                        }
+                    }
                     Spacer(Modifier.width(12.dp))
-                    Text(name, modifier = Modifier.weight(1f))
+                    Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     RadioButton(selected == name, onClick = { onTheme(name) })
                 }
             }
         }
-        HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Cores dinâmicas", style = MaterialTheme.typography.titleMedium)
-                Text("Usar as cores do papel de parede (Android 12+)",
-                    style = MaterialTheme.typography.bodySmall)
+        item {
+            SettingsCard {
+                SettingsToggle(
+                    title = "Cores dinámicas",
+                    description = "Usar as cores do papel de parede (Android 12+).",
+                    checked = dynamic,
+                    onCheckedChange = onDynamic
+                )
             }
-            Switch(dynamic, onDynamic)
         }
-        HorizontalDivider()
-        Text("Editor", style = MaterialTheme.typography.titleLarge)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Tamanho da fonte", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.weight(1f))
-                Text("${editorFontSize.toInt()} sp", style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary)
+        item { SettingsSectionTitle("Editor") }
+        item {
+            SettingsCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tamanho da fonte", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "${editorFontSize.toInt()} sp",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = editorFontSize,
+                    onValueChange = onEditorFontSize,
+                    valueRange = 12f..24f,
+                    steps = 11
+                )
+                Text(
+                    "Ajuste o tamanho do texto exibido no editor.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Slider(value = editorFontSize, onValueChange = onEditorFontSize,
-                valueRange = 12f..24f, steps = 11)
-            Text("Ajuste o tamanho do texto exibido no editor.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Numeração de linhas", style = MaterialTheme.typography.titleMedium)
-                Text("Exibir números ao lado do texto", style = MaterialTheme.typography.bodySmall)
+        item {
+            SettingsCard {
+                SettingsToggle(
+                    title = "Numeração de linhas",
+                    description = "Exibir números ao lado do texto.",
+                    checked = showLineNumbers,
+                    onCheckedChange = onShowLineNumbers
+                )
             }
-            Switch(checked = showLineNumbers, onCheckedChange = onShowLineNumbers)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Quebra automática de linha", style = MaterialTheme.typography.titleMedium)
-                Text("Ajustar linhas longas à largura da tela", style = MaterialTheme.typography.bodySmall)
+        item {
+            SettingsCard {
+                SettingsToggle(
+                    title = "Quebra automática de linha",
+                    description = "Ajustar linhas longas à largura da tela.",
+                    checked = wrapLines,
+                    onCheckedChange = onWrapLines
+                )
             }
-            Switch(checked = wrapLines, onCheckedChange = onWrapLines)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Salvar automaticamente ao digitar", style = MaterialTheme.typography.titleMedium)
-                Text("Salvar após uma pausa, no mesmo arquivo aberto. Não cria cópias.", style = MaterialTheme.typography.bodySmall)
+        item {
+            SettingsCard {
+                SettingsToggle(
+                    title = "Salvar automaticamente ao digitar",
+                    description = "Salvar após uma pausa, no mesmo arquivo aberto.",
+                    checked = autoSaveWhileTyping,
+                    onCheckedChange = onAutoSaveWhileTyping
+                )
             }
-            Switch(checked = autoSaveWhileTyping, onCheckedChange = onAutoSaveWhileTyping)
         }
-        HorizontalDivider()
-        Text("Assistência de edição", style = MaterialTheme.typography.titleLarge)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Barra de ferramentas", style = MaterialTheme.typography.titleMedium)
-                Text("Símbolos e ações rápidas acima do teclado", style = MaterialTheme.typography.bodySmall)
+        item { SettingsSectionTitle("Assistência de edição") }
+        item {
+            SettingsCard {
+                SettingsToggle(
+                    title = "Barra de ferramentas",
+                    description = "Símbolos e ações rápidas acima do teclado.",
+                    checked = showKeyboardToolbar,
+                    onCheckedChange = onShowKeyboardToolbar
+                )
             }
-            Switch(checked = showKeyboardToolbar, onCheckedChange = onShowKeyboardToolbar)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Indentação automática", style = MaterialTheme.typography.titleMedium)
-                Text("Manter recuo ao iniciar uma nova linha", style = MaterialTheme.typography.bodySmall)
+        item {
+            SettingsCard {
+                SettingsToggle(
+                    title = "Indentação automática",
+                    description = "Manter recuo ao iniciar uma nova linha.",
+                    checked = smartIndent,
+                    onCheckedChange = onSmartIndent
+                )
             }
-            Switch(checked = smartIndent, onCheckedChange = onSmartIndent)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Fechamento automático", style = MaterialTheme.typography.titleMedium)
-                Text("Completar parênteses, colchetes e aspas", style = MaterialTheme.typography.bodySmall)
+        item {
+            SettingsCard {
+                SettingsToggle(
+                    title = "Fechamento automático",
+                    description = "Completar parênteses, colchetes e aspas.",
+                    checked = autoPair,
+                    onCheckedChange = onAutoPair
+                )
             }
-            Switch(checked = autoPair, onCheckedChange = onAutoPair)
         }
-        HorizontalDivider()
-        ListItem(
-            headlineContent = { Text("Sobre o Notext") },
-            supportingContent = { Text("Versão, créditos e licenças") },
-            leadingContent = { Icon(Icons.Default.Code, null) },
-            modifier = Modifier.fillMaxWidth(),
-            trailingContent = { TextButton(onClick = onAbout) { Text("Abrir") } }
+        item {
+            SettingsCard {
+                ListItem(
+                    headlineContent = { Text("Sobre o Notext") },
+                    supportingContent = { Text("Versão, créditos e licenças") },
+                    leadingContent = { Icon(Icons.Default.Code, null) },
+                    trailingContent = { TextButton(onClick = onAbout) { Text("Abrir") } }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+}
+
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content
         )
+    }
+}
+
+@Composable
+private fun SettingsToggle(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
