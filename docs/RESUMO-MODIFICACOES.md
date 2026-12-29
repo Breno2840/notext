@@ -1,3 +1,15 @@
+## 29/12/2026 — Reformulação visual completa do Notext
+- **Arquivos modificados:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`, `app/src/main/java/com/breno2840/notext/NotextTheme.kt`, `docs/RESUMO-MODIFICACOES.md`.
+- **Arquivos criados:** `NotextHomeScreen.kt`, `NotextEditorScreen.kt` e `NotextFileBrowserScreen.kt`.
+- Reformuladas a tela inicial, o explorador, as configurações e o editor com cartões, hierarquia visual e estados vazios mais claros.
+- Adicionados modos de tema **Sistema**, **Claro** e **Escuro**, persistidos em `SharedPreferences`, cinco paletas completas com esquemas claro/escuro e suporte a cores dinâmicas Material You.
+- Configurado o editor como multilinha com `singleLine = false` e `maxLines = Int.MAX_VALUE`; a preferência de quebra automática continua persistida e o modo sem quebra usa rolagem horizontal sem inserir quebras no conteúdo.
+- Mantidos os acessos a pesquisa/substituição, ir para linha, abas, desfazer/refazer, assistance de edição, abertura, salvamento e codificação.
+- A numeração passou a apresentar a **linha atual do cursor** em um cartão compacto, evitando compor uma lista longa e dessincronizada com a rolagem interna do `BasicTextField`.
+- **Preservados:** limite de 10 MB para arquivos de texto, validação de conteúdo binário, flows SAF e demais comportamentos de edição.
+- **Validação:** `assembleDebug` concluído com sucesso usando JDK 17, Gradle 8.13 e Android SDK temporários; `git diff --check` sem erros.
+- **Pendências:** teste visual em aparelho/emulador para confirmar quebra automática, rolagem horizontal, alinhar a numeração completa com o scroll e validar os temas nos dois modos. O build do GitHub Actions será verificado após o push.
+
 ## 29/12/2026 — Melhorias de interface e renderização
 - **Arquivos modificados:** `app/src/main/java/com/breno2840/notext/MainActivity.kt`, `docs/RESUMO-MODIFICACOES.md`.
 - Refatorada a tela inicial com hierarquia visual mais clara, cartão de destaque e documentos recentes apresentados em cartões.

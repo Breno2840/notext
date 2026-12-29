@@ -17,19 +17,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.*
@@ -37,42 +29,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
 private const val MAX_TEXT_FILE_BYTES = 10L * 1024L * 1024L
-
-private val toolbarSymbols = listOf("{}", "[]", "()", "\"\"", "''", ";", "=", "=>")
-
-private data class CursorPosition(val line: Int, val column: Int)
-
-private fun cursorPosition(text: String, cursor: Int): CursorPosition {
-    val offset = cursor.coerceIn(0, text.length)
-    var line = 1
-    var lineStart = 0
-    for (index in 0 until offset) {
-        if (text[index] == '\n') {
-            line++
-            lineStart = index + 1
-        }
-    }
-    return CursorPosition(line, offset - lineStart + 1)
-}
 
 private fun isLikelyBinaryFile(bytes: ByteArray): Boolean {
     if (bytes.isEmpty()) return false
@@ -89,10 +57,10 @@ private fun isLikelyBinaryFile(bytes: ByteArray): Boolean {
     return suspicious > maxOf(1, sampleSize / 100)
 }
 
-private data class RecentDocument(val uri: String, val name: String)
-private data class BrowserEntry(val uri: Uri, val name: String, val directory: Boolean, val size: Long)
+internal data class RecentDocument(val uri: String, val name: String)
+internal data class BrowserEntry(val uri: Uri, val name: String, val directory: Boolean, val size: Long)
 
-private data class EditorTab(
+internal data class EditorTab(
     val id: Int,
     val name: String,
     val text: String,
@@ -147,6 +115,9 @@ class MainActivity : ComponentActivity() {
             }.getOrDefault(emptyList()))
         }
         var themeName by remember { mutableStateOf(prefs.getString("theme", "Verde") ?: "Verde") }
+        var themeMode by remember {
+            mutableStateOf(NotextThemeMode.fromPreference(prefs.getString("theme_mode", NotextThemeMode.SYSTEM.name)))
+        }
         var useDynamic by remember { mutableStateOf(prefs.getBoolean("dynamic_colors", false)) }
         var editorFontSize by remember { mutableFloatStateOf(prefs.getFloat("editor_font_size", 16f).coerceIn(12f, 24f)) }
         var showLineNumbers by remember { mutableStateOf(prefs.getBoolean("show_line_numbers", true)) }
@@ -532,8 +503,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        NotextTheme(themeName, useDynamic) {
-            val editorColors = MaterialTheme.colorScheme
+        NotextTheme(themeName, useDynamic, themeMode) {
             Scaffold(
                 topBar = {
                     TopAppBar(
@@ -579,7 +549,7 @@ class MainActivity : ComponentActivity() {
                                         if (dirty && currentUri != null) { saveTo(currentUri!!); page = "home" } else if (dirty) pendingDiscard = "home" else page = "home"
                                     })
                                     DropdownMenuItem(text = { Text("Novo documento") }, leadingIcon = {
-                                        Icon(Icons.Default.NoteAdd, null)
+                                        Icon(Icons.AutoMirrored.Filled.NoteAdd, null)
                                     }, onClick = {
                                         showMore = false
                                         if (dirty && currentUri != null) { saveTo(currentUri!!); createTab() }
@@ -635,7 +605,7 @@ class MainActivity : ComponentActivity() {
                 }
             ) { padding ->
                 when (page) {
-                    "home" -> HomeScreen(
+                    "home" -> NotextHomeScreen(
                         modifier = Modifier.padding(padding),
                         recentDocuments = recentDocuments,
                         onCreate = { createTab(); page = "editor" },
@@ -644,9 +614,10 @@ class MainActivity : ComponentActivity() {
                         onRemoveRecent = { item ->
                             recentDocuments = recentDocuments.filterNot { it.uri == item.uri }
                             persistRecentDocuments()
-                        }
+                        },
+                        onSettings = { previousPage = page; page = "settings" }
                     )
-                    "files" -> FileBrowserScreen(
+                    "files" -> NotextFileBrowserScreen(
                         modifier = Modifier.padding(padding),
                         entries = folderEntries,
                         error = folderError,
@@ -667,6 +638,11 @@ class MainActivity : ComponentActivity() {
                         onTheme = {
                             themeName = it
                             prefs.edit().putString("theme", it).apply()
+                        },
+                        themeMode = themeMode,
+                        onThemeMode = {
+                            themeMode = it
+                            prefs.edit().putString("theme_mode", it.name).apply()
                         },
                         dynamic = useDynamic,
                         onDynamic = {
@@ -712,184 +688,52 @@ class MainActivity : ComponentActivity() {
                     )
                     "about" -> AboutScreen(Modifier.padding(padding), onLicenses = { previousPage = page; page = "licenses" })
                     "licenses" -> LicensesScreen(Modifier.padding(padding))
-                    else -> Column(Modifier.fillMaxSize().padding(padding)) {
-                        val highlightedValue = remember(editorValue.text, fileName, editorColors) {
-                            SyntaxHighlighter.highlight(editorValue, fileName, editorColors)
-                        }.let { highlighted ->
-                            highlighted.copy(
-                                selection = editorValue.selection,
-                                composition = editorValue.composition
-                            )
+                    else -> NotextEditorScreen(
+                        modifier = Modifier.padding(padding),
+                        tabs = tabs,
+                        activeTabId = activeTabId,
+                        editorValue = editorValue,
+                        fileName = fileName,
+                        isNewDocument = currentUri == null,
+                        dirty = dirty,
+                        fileEncoding = fileEncoding,
+                        fontSize = editorFontSize,
+                        showLineNumbers = showLineNumbers,
+                        wrapLines = wrapLines,
+                        showKeyboardToolbar = showKeyboardToolbar,
+                        canUndo = historyIndex > 0,
+                        canRedo = historyIndex < history.lastIndex,
+                        onValueChange = { changed ->
+                            var value = TextFieldValue(changed.text, changed.selection, changed.composition)
+                            if (autoPairEnabled) value = applyAutoPair(value)
+                            if (smartIndentEnabled) value = applySmartIndent(value)
+                            updateDocument(value)
+                        },
+                        onSwitchTab = { id ->
+                            if (dirty && currentUri != null) saveTo(currentUri!!)
+                            switchTab(id)
+                        },
+                        onCloseTab = { closeTab(it) },
+                        onCreateTab = {
+                            if (dirty && currentUri != null) saveTo(currentUri!!)
+                            createTab()
+                        },
+                        onInsertText = { value, wrapSelection -> insertAtCursor(value, wrapSelection) },
+                        onUndo = { undo() },
+                        onRedo = { redo() },
+                        onMoveCursor = { moveCursor(it) },
+                        onSelectAll = {
+                            editorValue = editorValue.copy(selection = TextRange(0, editorValue.text.length))
+                        },
+                        onSearch = { showSearch = true },
+                        onGoToLine = { showGoToLine = true },
+                        onTab = {
+                            val start = editorValue.selection.min
+                            val end = editorValue.selection.max
+                            val updated = editorValue.text.replaceRange(start, end, "    ")
+                            updateDocument(TextFieldValue(updated, TextRange(start + 4), null))
                         }
-                        LazyRow(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            items(tabs, key = { it.id }) { tab ->
-                                FilterChip(
-                                    selected = tab.id == activeTabId,
-                                    onClick = { if (dirty && currentUri != null) saveTo(currentUri!!); switchTab(tab.id) },
-                                    label = { Text(tab.name + if (tab.dirty) " •" else "", maxLines = 1) },
-                                    trailingIcon = if (tabs.size > 1) ({
-                                        IconButton(onClick = { closeTab(tab.id) }, modifier = Modifier.size(24.dp)) {
-                                            Icon(Icons.Default.Close, contentDescription = "Fechar ${tab.name}", modifier = Modifier.size(14.dp))
-                                        }
-                                    }) else null,
-                                    modifier = Modifier.padding(end = 6.dp)
-                                )
-                            }
-                            item {
-                                IconButton(onClick = {
-                                    if (dirty && currentUri != null) saveTo(currentUri!!)
-                                    createTab()
-                                }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Nova aba")
-                                }
-                            }
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Description, null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                SyntaxHighlighter.languageLabel(fileName)
-                                    ?: if (currentUri == null) "Novo documento" else "Arquivo aberto",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text("${editorValue.text.length} caracteres",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                        val position = remember(editorValue.text, editorValue.selection.start) {
-                            cursorPosition(editorValue.text, editorValue.selection.start)
-                        }
-                        val lineCount = remember(editorValue.text) {
-                            editorValue.text.count { it == '\n' } + 1
-                        }
-                        Row(Modifier.fillMaxSize().weight(1f)) {
-                            val activeLine = position.line
-                            if (showLineNumbers) Column(
-                                modifier = Modifier
-                                    .width(56.dp)
-                                    .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .55f))
-                                    .padding(top = 12.dp, bottom = 12.dp),
-                                horizontalAlignment = Alignment.End
-                            ) {
-                                repeat(lineCount) { index ->
-                                    Text(
-                                        text = (index + 1).toString(),
-                                        modifier = Modifier.padding(end = 10.dp),
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = editorFontSize.sp,
-                                            lineHeight = (editorFontSize * 1.5f).sp
-                                        ),
-                                        color = if (index + 1 == activeLine) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f)
-                                    )
-                                }
-                            }
-                            BasicTextField(
-                                value = highlightedValue,
-                                onValueChange = { changed ->
-                                    var value = TextFieldValue(changed.text, changed.selection, changed.composition)
-                                    if (autoPairEnabled) value = applyAutoPair(value)
-                                    if (smartIndentEnabled) value = applySmartIndent(value)
-                                    updateDocument(value)
-                                },
-                                modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp)
-                                    .then(if (wrapLines) Modifier else Modifier.horizontalScroll(rememberScrollState()))
-                                    .onKeyEvent { event ->
-                                        if (event.type == KeyEventType.KeyDown && event.key == Key.Tab) {
-                                            val start = editorValue.selection.min
-                                            val end = editorValue.selection.max
-                                            val updated = editorValue.text.replaceRange(start, end, "    ")
-                                            updateDocument(TextFieldValue(
-                                                updated,
-                                                TextRange(start + 4),
-                                                null
-                                            ))
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    },
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = editorFontSize.sp,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    lineHeight = (editorFontSize * 1.5f).sp
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
-                                decorationBox = { innerTextField ->
-                                    Box {
-                                        if (editorValue.text.isEmpty()) {
-                                            Text("Comece a escrever…",
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontSize = editorFontSize.sp))
-                                        }
-                                        innerTextField()
-                                    }
-                                }
-                            )
-                        }
-                        if (showKeyboardToolbar) {
-                            LazyRow(
-                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                item {
-                                    TextButton(onClick = { insertAtCursor("    ") }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tab") }
-                                }
-                                item {
-                                    TextButton(onClick = { undo() }, enabled = historyIndex > 0, contentPadding = PaddingValues(horizontal = 9.dp)) {
-                                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Desfazer", modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                item {
-                                    TextButton(onClick = { redo() }, enabled = historyIndex < history.lastIndex, contentPadding = PaddingValues(horizontal = 9.dp)) {
-                                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Refazer", modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                item {
-                                    TextButton(onClick = { moveCursor(-1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("←") }
-                                }
-                                item {
-                                    TextButton(onClick = { moveCursor(1) }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("→") }
-                                }
-                                items(toolbarSymbols) { symbol ->
-                                    TextButton(
-                                        onClick = { insertAtCursor(symbol, wrapSelection = symbol.length == 2 && symbol.first() in "{[('" ) },
-                                        contentPadding = PaddingValues(horizontal = 9.dp)
-                                    ) { Text(symbol) }
-                                }
-                                item {
-                                    TextButton(onClick = {
-                                        editorValue = editorValue.copy(selection = TextRange(0, editorValue.text.length))
-                                    }, contentPadding = PaddingValues(horizontal = 9.dp)) { Text("Tudo") }
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(fileEncoding, style = MaterialTheme.typography.labelSmall)
-                                Spacer(Modifier.width(16.dp))
-                                Text("Ln ${position.line}, Col ${position.column}", style = MaterialTheme.typography.labelSmall)
-                                Spacer(Modifier.weight(1f))
-                                Text(if (dirty) "Não salvo" else "Salvo",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -1034,328 +878,6 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest = { statusMessage = null }, confirmButton = {
                 TextButton(onClick = { statusMessage = null }) { Text("OK") }
             }, text = { Text(message) })
-        }
-    }
-}
-
-@Composable
-private fun HomeScreen(
-    modifier: Modifier = Modifier,
-    recentDocuments: List<RecentDocument>,
-    onCreate: () -> Unit,
-    onOpen: () -> Unit,
-    onRecent: (RecentDocument) -> Unit,
-    onRemoveRecent: (RecentDocument) -> Unit
-) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "Notext",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text("Seus documentos", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Crie um texto ou continue de onde parou.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(
-                    onClick = onCreate,
-                    modifier = Modifier.weight(1f).height(56.dp)
-                ) {
-                    Icon(Icons.Default.NoteAdd, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Novo")
-                }
-                OutlinedButton(
-                    onClick = onOpen,
-                    modifier = Modifier.weight(1f).height(56.dp)
-                ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Abrir")
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            ) {
-                Row(
-                    Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Code,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            "Editor local e rápido",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            "Seus documentos ficam neste dispositivo.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Recentes", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.weight(1f))
-                if (recentDocuments.isNotEmpty()) {
-                    Text(
-                        "${recentDocuments.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        if (recentDocuments.isEmpty()) {
-            item {
-                Column(
-                    Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Description,
-                        contentDescription = null,
-                        modifier = Modifier.size(42.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f)
-                    )
-                    Text("Ainda não há documentos", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Os arquivos que você abrir ou salvar aparecerão aqui.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else {
-            itemsIndexed(recentDocuments, key = { index, document -> "${document.uri}#$index" }) { _, document ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        onClick = { onRecent(document) },
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Description,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(document.name, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    "Arquivo local",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(onClick = { onRemoveRecent(document) }) {
-                        Icon(Icons.Default.Close, contentDescription = "Remover dos recentes")
-                    }
-                }
-            }
-        }
-    }
-}
-
- 
-@Composable
-private fun FileBrowserScreen(
-    modifier: Modifier = Modifier,
-    entries: List<BrowserEntry>,
-    error: String?,
-    canGoBack: Boolean,
-    hasStorageAccess: Boolean,
-    onRequestAccess: () -> Unit,
-    onBack: () -> Unit,
-    onEntry: (BrowserEntry) -> Unit
-) {
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (!hasStorageAccess) {
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(
-                    Icons.Default.FolderOff,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text("Acesso ao armazenamento", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Permita que o Notext gerencie os arquivos para navegar pelo armazenamento interno. O acesso é local: seus documentos não são enviados a servidores.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(onClick = onRequestAccess) { Text("Conceder acesso") }
-            }
-        } else {
-            if (canGoBack) {
-                TextButton(
-                    onClick = onBack,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Pasta anterior")
-                }
-            }
-
-            if (error != null) {
-                Text(error, color = MaterialTheme.colorScheme.error)
-            } else if (entries.isEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(44.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text("Esta pasta está vazia", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Os arquivos adicionados aqui aparecerão neste local.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Text(
-                    "${entries.size} itens",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
-                )
-                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    itemsIndexed(entries, key = { _, entry -> entry.uri.toString() }) { index, entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onEntry(entry) }
-                                .padding(horizontal = 4.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = if (entry.directory) MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        if (entry.directory) Icons.Default.Folder
-                                        else Icons.Default.Description,
-                                        contentDescription = null,
-                                        tint = if (entry.directory) MaterialTheme.colorScheme.onSecondaryContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    entry.name,
-                                    maxLines = 1,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    if (entry.directory) "Pasta"
-                                    else if (entry.size > 0) "${entry.size / 1024} KB" else "Documento",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (entry.directory) {
-                                Icon(
-                                    Icons.Default.ChevronRight,
-                                    contentDescription = "Abrir pasta",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.Description,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        if (index < entries.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 62.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                            )
-                        }
-                    }
-                }
-            }
-            Text(
-                "Android/data e Android/obb permanecem protegidas pelo sistema.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
         }
     }
 }
